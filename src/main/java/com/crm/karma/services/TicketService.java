@@ -13,6 +13,7 @@ import com.crm.karma.responses.TicketCounts;
 import com.crm.karma.responses.TicketListResponse;
 import com.crm.karma.responses.TicketResponse;
 import com.crm.karma.responses.TicketStreamEvent;
+import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -35,15 +36,18 @@ public class TicketService {
   private final TicketSseHub ticketSseHub;
   private final UserRepository userRepository;
   private final TicketRepository ticketRepository;
+  private final NotificationService notificationService;
 
   public TicketService(
     TicketSseHub ticketSseHub,
     UserRepository userRepository,
-    TicketRepository ticketRepository
+    TicketRepository ticketRepository,
+    NotificationService notificationService
   ) {
     this.ticketSseHub = ticketSseHub;
     this.userRepository = userRepository;
     this.ticketRepository = ticketRepository;
+    this.notificationService = notificationService;
   }
 
   /**
@@ -214,6 +218,13 @@ public class TicketService {
     publish(ticket, null);
   }
 
+  /**
+   * Support takes ownership of an open ticket.
+   * The ticket moves from OPEN to IN_PROGRESS.
+   *
+   * @param acceptTicketRequest Ticket id and support id
+   */
+  @Transactional
   public void acceptTicket(AcceptTicketRequest acceptTicketRequest) {
     Ticket ticket = ticketRepository.findById(acceptTicketRequest.ticketId())
       .orElseThrow(() -> new RuntimeException("Ticket not found!"));
@@ -228,11 +239,14 @@ public class TicketService {
 
     ticketRepository.save(ticket);
     publish(ticket, previousStatus);
+    notifyTicketStatusChange(ticket, support, previousStatus);
   }
 
+  @Transactional
   public void finalizeTicket(
     UUID ticketId,
-    TicketStatus status
+    TicketStatus status,
+    User actor
   ) {
     Ticket ticket = ticketRepository.findById(ticketId)
       .orElseThrow(() -> new RuntimeException("Ticket not found!"));
@@ -243,6 +257,69 @@ public class TicketService {
 
     ticketRepository.save(ticket);
     publish(ticket, previousStatus);
+    notifyTicketStatusChange(ticket, actor, previousStatus);
+  }
+
+  /**
+   * Notify the counterparty when a ticket status changes:
+   * - Support changes status -> notify ticket creator.
+   * - User/member resolves or cancels an IN_PROGRESS ticket -> notify assigned support.
+   */
+  private void notifyTicketStatusChange(Ticket ticket, User actor, TicketStatus previousStatus) {
+    if (actor == null || previousStatus == ticket.getStatus()) {
+      return;
+    }
+
+    if (actor.getType() == UserType.SUPPORT) {
+      User recipient = ticket.getUser();
+      if (recipient == null || actor.getId().equals(recipient.getId())) {
+        return;
+      }
+
+      String code = switch (ticket.getStatus()) {
+        case IN_PROGRESS -> "ticket_accepted";
+        case RESOLVED -> "ticket_resolved";
+        case CANCELLED -> "ticket_cancelled";
+        default -> null;
+      };
+
+      if (code != null) {
+        notificationService.add(
+          code,
+          "ticket",
+          actor,
+          recipient,
+          ticket.getId(),
+          ticket.getTitle()
+        );
+      }
+
+      return;
+    }
+
+    if (
+      (actor.getType() == UserType.USER || actor.getType() == UserType.MEMBER)
+        && previousStatus == TicketStatus.IN_PROGRESS
+        && ticket.getSupport() != null
+        && !actor.getId().equals(ticket.getSupport().getId())
+    ) {
+      String code = switch (ticket.getStatus()) {
+        case RESOLVED -> "ticket_resolved_by_user";
+        case CANCELLED -> "ticket_cancelled_by_user";
+        default -> null;
+      };
+
+      if (code != null) {
+        notificationService.add(
+          code,
+          "ticket",
+          actor,
+          ticket.getSupport(),
+          ticket.getId(),
+          ticket.getTitle()
+        );
+      }
+    }
   }
 
   /**
