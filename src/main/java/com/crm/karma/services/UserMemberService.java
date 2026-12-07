@@ -62,6 +62,16 @@ public class UserMemberService {
   }
 
   /**
+   * List every user linked to a member, ordered by name.
+   *
+   * @param memberId Logged member ID
+   * @return Linked users, or an empty list
+   */
+  public List<@NonNull User> listAllLinkedUsers(UUID memberId) {
+    return userMemberRepository.findDistinctUsersByMemberId(memberId);
+  }
+
+  /**
    * List linked members of a user whose ids were selected for export.
    *
    * @param userId    Logged user ID
