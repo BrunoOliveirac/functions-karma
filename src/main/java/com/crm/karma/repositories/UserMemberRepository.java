@@ -56,6 +56,15 @@ public interface UserMemberRepository extends JpaRepository<@NonNull UserMember,
     @Param("memberIds") List<UUID> memberIds
   );
 
+  @Query(
+    value = "SELECT DISTINCT usr.* FROM user_members um " +
+      "INNER JOIN users usr ON usr.id = um.user_id " +
+      "WHERE um.member_id = :memberId " +
+      "ORDER BY usr.name ASC",
+    nativeQuery = true
+  )
+  List<@NonNull User> findDistinctUsersByMemberId(@Param("memberId") UUID memberId);
+
   Optional<UserMember> findByMemberIdAndUserId(UUID memberId, UUID userId);
 
   Optional<UserMember> findFirstByMemberId(UUID memberId);

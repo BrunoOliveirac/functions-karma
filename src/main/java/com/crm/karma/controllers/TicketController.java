@@ -127,20 +127,7 @@ public class TicketController {
   @Operation(summary = "Subscribe to ticket events of the logged user")
   @GetMapping(value = "stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   public SseEmitter streamTickets() {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-    if (authentication == null || authentication.getPrincipal() == null) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
-    }
-
-    String email = authentication.getPrincipal().toString();
-    User user = userService.getByEmail(email);
-
-    if (user == null) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
-    }
-
-    return ticketSseHub.subscribe(user.getId());
+    return ticketSseHub.subscribe(authenticatedUser().getId());
   }
 
   /**
@@ -178,7 +165,7 @@ public class TicketController {
   @PostMapping("/resolve/{ticketId}")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'SUPPORT')")
   public StatusResponse resolve(@PathVariable UUID ticketId) {
-    ticketService.finalizeTicket(ticketId, TicketStatus.RESOLVED);
+    ticketService.finalizeTicket(ticketId, TicketStatus.RESOLVED, authenticatedUser());
     return new StatusResponse("success");
   }
 
@@ -191,7 +178,24 @@ public class TicketController {
   @PostMapping("/cancel/{ticketId}")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'SUPPORT')")
   public StatusResponse cancel(@PathVariable UUID ticketId) {
-    ticketService.finalizeTicket(ticketId, TicketStatus.CANCELLED);
+    ticketService.finalizeTicket(ticketId, TicketStatus.CANCELLED, authenticatedUser());
     return new StatusResponse("success");
+  }
+
+  private User authenticatedUser() {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+    if (authentication == null || authentication.getPrincipal() == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+    }
+
+    String email = authentication.getPrincipal().toString();
+    User user = userService.getByEmail(email);
+
+    if (user == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+    }
+
+    return user;
   }
 }
