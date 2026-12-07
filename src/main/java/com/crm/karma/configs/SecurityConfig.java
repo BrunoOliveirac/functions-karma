@@ -3,6 +3,7 @@ package com.crm.karma.configs;
 import com.crm.karma.filters.JwtAuthFilter;
 import com.crm.karma.filters.RateLimitFilter;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -19,45 +20,58 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.List;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 @EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfig {
 
+  private final List<String> allowedOrigins;
+
+  public SecurityConfig(
+      @Value("${app.websocket.allowed-origins:http://localhost:3000}") List<String> allowedOrigins
+  ) {
+    this.allowedOrigins = allowedOrigins;
+  }
+
   @Bean
   public SecurityFilterChain securityFilterChain(
-    HttpSecurity http,
-    JwtAuthFilter jwtAuthFilter,
-    RateLimitFilter rateLimitFilter
+      HttpSecurity http,
+      JwtAuthFilter jwtAuthFilter,
+      RateLimitFilter rateLimitFilter
   ) {
     http
-      .csrf(AbstractHttpConfigurer::disable)
-      .cors(Customizer.withDefaults())
-      .sessionManagement(session ->
-        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-      )
-      .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-      .addFilterAfter(rateLimitFilter, JwtAuthFilter.class)
-      .authorizeHttpRequests(auth -> auth
-        // SSE/async timeout and error dispatches reuse the original URI
-        // (/notifications/stream) without a SecurityContext: the JWT filter
-        // skips async dispatches and this API is stateless. Denying them
-        // leaves the async connection open and starves the browser.
-        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
-        .permitAll()
-        // /error must be public: ResponseStatusException (and other MVC errors)
-        // are forwarded here; if secured, every error becomes 403 Forbidden.
-        .requestMatchers(
-          "/error",
-          "/auth/**",
-          "/swagger-ui/**",
-          "/v3/api-docs/**"
+        .csrf(AbstractHttpConfigurer::disable)
+        .cors(Customizer.withDefaults())
+        .sessionManagement(session ->
+            session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
         )
-        .permitAll()
-        .anyRequest()
-        .authenticated()
-      );
+        .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(rateLimitFilter, JwtAuthFilter.class)
+        .authorizeHttpRequests(auth -> auth
+            // SSE/async timeout and error dispatches reuse the original URI
+            // (/notifications/stream) without a SecurityContext: the JWT filter
+            // skips async dispatches and this API is stateless. Denying them
+            // leaves the async connection open and starves the browser.
+            .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+            .permitAll()
+            // /error must be public: ResponseStatusException (and other MVC errors)
+            // are forwarded here; if secured, every error becomes 403 Forbidden.
+            // /ws is authenticated in WebSocketAuthHandshakeInterceptor using a
+            // short-lived single-use ticket issued by POST /ws/ticket.
+            .requestMatchers(
+                "/error",
+                "/auth/**",
+                "/ws",
+                "/swagger-ui/**",
+                "/v3/api-docs/**"
+            )
+            .permitAll()
+            .anyRequest()
+            .authenticated()
+        );
 
     return http.build();
   }
@@ -68,10 +82,10 @@ public class SecurityConfig {
    */
   @Bean
   public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(
-    RateLimitFilter rateLimitFilter
+      RateLimitFilter rateLimitFilter
   ) {
     FilterRegistrationBean<RateLimitFilter> registration =
-      new FilterRegistrationBean<>(rateLimitFilter);
+        new FilterRegistrationBean<>(rateLimitFilter);
     registration.setEnabled(false);
     return registration;
   }
@@ -79,7 +93,11 @@ public class SecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.addAllowedOriginPattern("http://localhost:3000");
+
+    for (String allowedOrigin : allowedOrigins) {
+      configuration.addAllowedOriginPattern(allowedOrigin);
+    }
+
     configuration.addAllowedHeader("*");
     configuration.addAllowedMethod("*");
     configuration.setAllowCredentials(true);

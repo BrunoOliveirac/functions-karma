@@ -1,5 +1,6 @@
 package com.crm.karma.services;
 
+import com.crm.karma.enums.ChatCloseReason;
 import com.crm.karma.enums.TicketStatus;
 import com.crm.karma.enums.UserType;
 import com.crm.karma.models.Ticket;
@@ -37,17 +38,20 @@ public class TicketService {
   private final UserRepository userRepository;
   private final TicketRepository ticketRepository;
   private final NotificationService notificationService;
+  private final ChatService chatService;
 
   public TicketService(
     TicketSseHub ticketSseHub,
     UserRepository userRepository,
     TicketRepository ticketRepository,
-    NotificationService notificationService
+    NotificationService notificationService,
+    ChatService chatService
   ) {
     this.ticketSseHub = ticketSseHub;
     this.userRepository = userRepository;
     this.ticketRepository = ticketRepository;
     this.notificationService = notificationService;
+    this.chatService = chatService;
   }
 
   /**
@@ -238,6 +242,7 @@ public class TicketService {
     ticket.setStatus(TicketStatus.IN_PROGRESS);
 
     ticketRepository.save(ticket);
+    chatService.createTicketChat(ticket, support);
     publish(ticket, previousStatus);
     notifyTicketStatusChange(ticket, support, previousStatus);
   }
@@ -256,8 +261,30 @@ public class TicketService {
     ticket.setStatus(status);
 
     ticketRepository.save(ticket);
+    ChatCloseReason closeReason = status == TicketStatus.CANCELLED
+      ? ChatCloseReason.MANUAL_CANCELLED
+      : ChatCloseReason.MANUAL_RESOLVED;
+    chatService.closeTicketChat(ticket, actor, closeReason);
     publish(ticket, previousStatus);
     notifyTicketStatusChange(ticket, actor, previousStatus);
+  }
+
+  @Transactional
+  public void finalizeTicketByInactivity(UUID ticketId) {
+    Ticket ticket = ticketRepository.findById(ticketId)
+      .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+
+    if (ticket.getStatus() != TicketStatus.IN_PROGRESS) {
+      return;
+    }
+
+    TicketStatus previousStatus = ticket.getStatus();
+    ticket.setFinishedAt(Instant.now());
+    ticket.setStatus(TicketStatus.RESOLVED);
+
+    ticketRepository.save(ticket);
+    chatService.closeTicketChat(ticket, null, ChatCloseReason.AUTO_INACTIVITY);
+    publish(ticket, previousStatus);
   }
 
   /**
