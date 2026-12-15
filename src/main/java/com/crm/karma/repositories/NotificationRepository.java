@@ -11,12 +11,17 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<@NonNull Notification, @NonNull UUID> {
 
   List<Notification> findByUserId(UUID userId);
+
+  List<Notification> findByUserIdAndDeletedAtIsNullAndReadIsFalse(UUID userId);
+
+  Optional<Notification> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 
   List<Notification> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(
     UUID userId,

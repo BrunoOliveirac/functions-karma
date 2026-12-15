@@ -14,5 +14,9 @@ public interface ClientRepository extends JpaRepository<@NonNull Client, @NonNul
 
   List<Client> findAllByUserIdAndDeletedAtIsNullOrderByNameAsc(UUID userId);
 
+  Optional<Client> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
+
+  List<Client> findAllByIdInAndUserIdAndDeletedAtIsNull(List<UUID> ids, UUID userId);
+
   Optional<Client> findByUserIdAndEmailAndDeletedAtIsNull(UUID userId, String email);
 }

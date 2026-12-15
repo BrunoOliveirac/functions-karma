@@ -13,6 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 
+/**
+ * Manages project assignments between an owning {@link User} and their linked {@link UserType#MEMBER} users.
+ */
 @Service
 public class ProjectMemberService {
 
@@ -36,36 +39,62 @@ public class ProjectMemberService {
     this.projectMemberRepository = projectMemberRepository;
   }
 
-  public List<UUID> findByMemberId(UUID memberId) {
-    return projectMemberRepository.findByMemberId(memberId);
+  /**
+   * List project IDs owned by {@code ownerId} that are assigned to {@code memberId}.
+   *
+   * @param memberId Linked member UUID
+   * @param ownerId  Authenticated owning user UUID
+   * @return Assigned project UUIDs belonging to {@code ownerId}
+   * @throws ResponseStatusException 403 Forbidden if the member is not linked to {@code ownerId}
+   */
+  public List<UUID> findByMemberId(UUID memberId, UUID ownerId) {
+    requireLinkedMember(memberId, ownerId);
+    return projectMemberRepository.findProjectIdsByMemberIdAndUserId(memberId, ownerId);
   }
 
+  /**
+   * Assign owned projects to a linked member and notify the member.
+   *
+   * @param projectIds Project UUIDs to assign (must all belong to {@code owner})
+   * @param owner      Authenticated owning user
+   * @param member     Target member user
+   * @throws ResponseStatusException 403 Forbidden if any project does not belong to {@code owner}
+   */
   @Transactional
-  public void saveAll(List<UUID> projectIds, User user, User member) {
-    if (projectIds.isEmpty()) return;
+  public void saveAll(List<UUID> projectIds, User owner, User member) {
+    if (projectIds == null || projectIds.isEmpty()) {
+      return;
+    }
 
-    List<Project> projects = projectRepository.findAllById(projectIds);
+    List<UUID> distinctProjectIds = projectIds.stream().distinct().toList();
+    List<Project> projects = projectRepository.findAllByIdInAndUserIdAndDeletedAtIsNull(
+      distinctProjectIds,
+      owner.getId()
+    );
+
+    if (projects.size() != distinctProjectIds.size()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "One or more projects do not belong to you!");
+    }
+
     List<ProjectMember> projectMembers = new ArrayList<>();
     List<Notification> notifications = new ArrayList<>();
 
     for (Project project : projects) {
       projectMembers.add(
-        ProjectMember
-          .builder()
-          .user(user)
+        ProjectMember.builder()
+          .user(owner)
           .member(member)
           .project(project)
           .build()
       );
 
       notifications.add(
-        Notification
-          .builder()
+        Notification.builder()
           .code("linked_to_project")
           .type("project")
           .referenceLabel(project.getName())
           .referenceId(project.getId())
-          .actor(user)
+          .actor(owner)
           .user(member)
           .build()
       );
@@ -75,27 +104,41 @@ public class ProjectMemberService {
     projectMemberRepository.saveAll(projectMembers);
   }
 
+  /**
+   * Synchronize a linked member's project assignments for the authenticated owning user.
+   *
+   * @param memberId          Linked member UUID
+   * @param owner             Authenticated owning user
+   * @param projectIds        Currently selected project UUIDs
+   * @param initialProjectIds Previously selected project UUIDs
+   * @throws ResponseStatusException 403 Forbidden if member is not linked or projects are not owned
+   */
   @Transactional
   public void managementProjectMembers(
     UUID memberId,
+    User owner,
     List<UUID> projectIds,
     List<UUID> initialProjectIds
   ) {
+    requireLinkedMember(memberId, owner.getId());
+
     Set<UUID> selectedProjectIds = new HashSet<>(projectIds != null ? projectIds : List.of());
     Set<UUID> initialIds = new HashSet<>(initialProjectIds != null ? initialProjectIds : List.of());
 
-    List<UUID> projectIdsToCreate = selectedProjectIds
-      .stream()
+    List<UUID> projectIdsToCreate = selectedProjectIds.stream()
       .filter(id -> !initialIds.contains(id))
       .toList();
 
-    List<UUID> projectIdsToDelete = initialIds
-      .stream()
+    List<UUID> projectIdsToDelete = initialIds.stream()
       .filter(id -> !selectedProjectIds.contains(id))
       .toList();
 
     if (!projectIdsToDelete.isEmpty()) {
-      projectMemberRepository.deleteByMemberIdAndProjectIdIn(memberId, projectIdsToDelete);
+      projectMemberRepository.deleteByMemberIdAndUserIdAndProjectIdIn(
+        memberId,
+        owner.getId(),
+        projectIdsToDelete
+      );
     }
 
     if (!projectIdsToCreate.isEmpty()) {
@@ -103,19 +146,13 @@ public class ProjectMemberService {
         .findByIdAndTypeAndDeletedAtIsNull(memberId, UserType.MEMBER)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found!"));
 
-      User user = projectMemberRepository
-        .findFirstByMemberId(memberId)
-        .map(ProjectMember::getUser)
-        .orElseGet(() ->
-          userMemberRepository
-            .findFirstByMemberId(memberId)
-            .map(UserMember::getUser)
-            .orElseThrow(() ->
-              new ResponseStatusException(HttpStatus.NOT_FOUND, "Member link not found!")
-            )
-        );
+      saveAll(projectIdsToCreate, owner, member);
+    }
+  }
 
-      saveAll(projectIdsToCreate, user, member);
+  private void requireLinkedMember(UUID memberId, UUID ownerId) {
+    if (userMemberRepository.findByMemberIdAndUserId(memberId, ownerId).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Member is not linked to your account!");
     }
   }
 }

@@ -7,7 +7,9 @@ import com.crm.karma.repositories.UserRepository;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -111,15 +113,15 @@ public class UserMemberService {
   public void unlink(UUID memberId, UUID userId) {
     UserMember userMember = userMemberRepository
       .findByMemberIdAndUserId(memberId, userId)
-      .orElseThrow(() -> new RuntimeException("UserMember not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "UserMember not found!"));
 
     User member = userRepository
       .findById(memberId)
-      .orElseThrow(() -> new RuntimeException("Member not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found!"));
 
     User user = userRepository
       .findById(userId)
-      .orElseThrow(() -> new RuntimeException("User not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found!"));
 
     notificationService.add(
       "unlinked_by_user",

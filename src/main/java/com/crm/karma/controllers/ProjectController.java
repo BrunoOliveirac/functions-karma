@@ -4,14 +4,15 @@ import com.crm.karma.models.Project;
 import com.crm.karma.requests.GetByIdsRequest;
 import com.crm.karma.requests.UpsertProjectRequest;
 import com.crm.karma.responses.StatusResponse;
+import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @RestController
@@ -21,93 +22,123 @@ import java.util.UUID;
 public class ProjectController {
 
   private final ProjectService projectService;
+  private final AuthenticatedUserService authenticatedUserService;
 
-  public ProjectController(ProjectService projectService) {
+  public ProjectController(
+    ProjectService projectService,
+    AuthenticatedUserService authenticatedUserService
+  ) {
     this.projectService = projectService;
+    this.authenticatedUserService = authenticatedUserService;
   }
 
   /**
-   * List all projects of a user account
+   * List all projects of the authenticated user account.
    *
-   * @param userId User ID
+   * @param authentication Spring Security authentication
    * @return A project list or an empty list
    */
-  @Operation(summary = "List all projects of an account")
-  @GetMapping("/list/{userId}")
-  public List<Project> listProjects(@PathVariable UUID userId) {
-    return projectService.getAll(userId);
+  @Operation(summary = "List all projects of the authenticated account")
+  @GetMapping("/list")
+  public List<Project> listProjects(Authentication authentication) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    return projectService.getAll(ownerId);
   }
 
   /**
-   * List all active projects of a user account
+   * List all active projects of the authenticated user account.
    *
-   * @param userId User ID
+   * @param authentication Spring Security authentication
    * @return A project list with only active items or an empty list
    */
-  @Operation(summary = "List all active projects of an account")
-  @GetMapping("/list-actives/{userId}")
-  public List<Project> listActiveProjects(@PathVariable UUID userId) {
-    return projectService.getAllActive(userId);
+  @Operation(summary = "List all active projects of the authenticated account")
+  @GetMapping("/list-actives")
+  public List<Project> listActiveProjects(Authentication authentication) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    return projectService.getAllActive(ownerId);
   }
 
   /**
-   * Get the project to show your details
+   * Get a specific project owned by the authenticated user.
    *
-   * @param projectId Project ID of project to be retrieved
-   * @return The project or null as the result of the query
+   * @param authentication Spring Security authentication
+   * @param projectId      Project ID to retrieve
+   * @return The owned project
    */
   @Operation(summary = "Get a specific project")
   @GetMapping("/{projectId}")
-  public Optional<Project> getProject(@PathVariable UUID projectId) {
-    return projectService.getById(projectId);
+  public Project getProject(Authentication authentication, @PathVariable UUID projectId) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    return projectService.getById(projectId, ownerId);
   }
 
   /**
-   * Get specific projects
+   * List specific projects owned by the authenticated user.
+   *
+   * @param authentication  Spring Security authentication
    * @param getByIdsRequest ID list
-   * @return List of found projects
+   * @return List of owned matching projects
    */
   @Operation(summary = "List specific projects")
   @PostMapping("/list-by-ids")
-  public List<Project> listByIds(@RequestBody GetByIdsRequest getByIdsRequest) {
-    return projectService.getByIds(getByIdsRequest.getIds());
+  public List<Project> listByIds(
+    Authentication authentication,
+    @RequestBody GetByIdsRequest getByIdsRequest
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    return projectService.getByIds(getByIdsRequest.getIds(), ownerId);
   }
 
   /**
-   * Create or Update a project, based on UUID type of ID attribute
+   * Create or update a project belonging to the authenticated user.
    *
-   * @param project The project to be created or updated
+   * @param authentication Spring Security authentication
+   * @param project        Project payload to create or update
    * @return Project ID created or updated
    */
   @Operation(summary = "Create or edit a project")
   @PostMapping("/upsert")
-  public UUID upsertProject(@RequestBody UpsertProjectRequest project) {
-    return projectService.save(project);
+  public UUID upsertProject(
+    Authentication authentication,
+    @RequestBody UpsertProjectRequest project
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    return projectService.save(project, ownerId);
   }
 
   /**
-   * Update the active status of a project
+   * Toggle the active status of a project owned by the authenticated user.
    *
-   * @param projectId Project ID
-   * @return OK status when updating a project active status is successful
+   * @param authentication Spring Security authentication
+   * @param projectId      Project ID
+   * @return OK status when update succeeds
    */
   @Operation(summary = "Toggle active status of a specific project")
   @PatchMapping("/toggle-active/{projectId}")
-  public StatusResponse toggleActiveProject(@PathVariable UUID projectId) {
-    projectService.toggleActive(projectId);
+  public StatusResponse toggleActiveProject(
+    Authentication authentication,
+    @PathVariable UUID projectId
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    projectService.toggleActive(projectId, ownerId);
     return new StatusResponse("OK");
   }
 
   /**
-   * Delete the project from the queries, adding deleted_at
+   * Logically delete a project owned by the authenticated user.
    *
-   * @param projectId Project to be deleted
-   * @return OK status when deletion a project is successful
+   * @param authentication Spring Security authentication
+   * @param projectId      Project ID to delete
+   * @return OK status when deletion succeeds
    */
   @Operation(summary = "Delete logically a specific project")
   @DeleteMapping("/delete/{projectId}")
-  public StatusResponse deleteProject(@PathVariable UUID projectId) {
-    projectService.delete(projectId);
+  public StatusResponse deleteProject(
+    Authentication authentication,
+    @PathVariable UUID projectId
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    projectService.delete(projectId, ownerId);
     return new StatusResponse("OK");
   }
 }

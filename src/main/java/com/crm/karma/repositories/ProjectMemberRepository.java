@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -18,19 +17,23 @@ public interface ProjectMemberRepository extends JpaRepository<
   @NonNull UUID
   > {
 
-  @Query("SELECT projectMember.project.Id FROM ProjectMember projectMember WHERE projectMember.member.id = :memberId")
-  List<UUID> findByMemberId(@Param("memberId") UUID memberId);
-
-  Optional<ProjectMember> findFirstByMemberId(UUID memberId);
+  @Query(
+    "SELECT pm.project.id FROM ProjectMember pm " +
+    "WHERE pm.member.id = :memberId AND pm.user.id = :userId"
+  )
+  List<UUID> findProjectIdsByMemberIdAndUserId(
+    @Param("memberId") UUID memberId,
+    @Param("userId") UUID userId
+  );
 
   @Modifying
   @Query(
-    "DELETE FROM ProjectMember projectMember " +
-    "WHERE projectMember.member.id = :memberId AND projectMember.project.id IN :projectIds"
+    "DELETE FROM ProjectMember pm " +
+    "WHERE pm.member.id = :memberId AND pm.user.id = :userId AND pm.project.id IN :projectIds"
   )
-  void deleteByMemberIdAndProjectIdIn(
+  void deleteByMemberIdAndUserIdAndProjectIdIn(
     @Param("memberId") UUID memberId,
+    @Param("userId") UUID userId,
     @Param("projectIds") List<UUID> projectIds
   );
-
 }

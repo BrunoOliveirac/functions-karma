@@ -7,9 +7,7 @@ import java.util.UUID;
 
 @Getter
 public class UnlinkMemberRequest {
+
   @Schema(description = "Member ID")
   UUID memberId;
-
-  @Schema(description = "Logged user id")
-  UUID userId;
 }

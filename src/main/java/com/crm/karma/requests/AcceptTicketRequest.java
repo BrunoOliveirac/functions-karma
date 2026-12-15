@@ -6,8 +6,6 @@ import java.util.UUID;
 
 public record AcceptTicketRequest(
   @Schema(description = "Ticket identifier")
-  UUID ticketId,
-  @Schema(description = "Support identifier")
-  UUID supportId
+  UUID ticketId
 ) {
 }

@@ -2,13 +2,17 @@ package com.crm.karma.services;
 
 import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.SectorRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Business logic for sector management scoped strictly to the owning user.
+ */
 @Service
 public class SectorService {
 
@@ -18,32 +22,93 @@ public class SectorService {
     this.sectorRepository = sectorRepository;
   }
 
-  public List<Sector> getAll(UUID userId) {
-    return sectorRepository.findAllByUserIdAndDeletedAtIsNullOrderByNameAsc(userId);
+  /**
+   * List all non-deleted sectors owned by the given user.
+   *
+   * @param ownerId Authenticated user's UUID
+   * @return List of sectors ordered by name
+   */
+  public List<Sector> getAll(UUID ownerId) {
+    return sectorRepository.findAllByUserIdAndDeletedAtIsNullOrderByNameAsc(ownerId);
   }
 
-  public List<Sector> getAllActive(UUID userId) {
-    return sectorRepository.findAllByUserIdAndActiveTrueAndDeletedAtIsNullOrderByNameAsc(userId);
+  /**
+   * List all active non-deleted sectors owned by the given user.
+   *
+   * @param ownerId Authenticated user's UUID
+   * @return List of active sectors ordered by name
+   */
+  public List<Sector> getAllActive(UUID ownerId) {
+    return sectorRepository.findAllByUserIdAndActiveTrueAndDeletedAtIsNullOrderByNameAsc(ownerId);
   }
 
-  public List<Sector> getByIds(List<UUID> sectorIds) {
-    return sectorRepository.findAllById(sectorIds);
+  /**
+   * Find non-deleted sectors matching the provided IDs that belong to the given user.
+   *
+   * @param sectorIds Requested sector UUIDs
+   * @param ownerId   Authenticated user's UUID
+   * @return Matching owned sectors
+   */
+  public List<Sector> getByIds(List<UUID> sectorIds, UUID ownerId) {
+    if (sectorIds == null || sectorIds.isEmpty()) {
+      return List.of();
+    }
+
+    return sectorRepository.findAllByIdInAndUserIdAndDeletedAtIsNull(sectorIds, ownerId);
   }
 
-  public Optional<Sector> getById(UUID sectorId) {
-    return sectorRepository.findById(sectorId);
+  /**
+   * Find a single non-deleted sector owned by the given user.
+   *
+   * @param sectorId Sector UUID
+   * @param ownerId  Authenticated user's UUID
+   * @return The owned sector
+   * @throws ResponseStatusException 404 Not Found when the sector does not exist or belongs to another user
+   */
+  public Sector getById(UUID sectorId, UUID ownerId) {
+    return sectorRepository.findByIdAndUserIdAndDeletedAtIsNull(sectorId, ownerId)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sector not found!"));
   }
 
-  public UUID save(Sector sector) {
-    Sector newSector = sectorRepository.save(sector);
-    return newSector.getId();
+  /**
+   * Create or update a sector belonging to the authenticated user.
+   *
+   * @param incoming Sector payload
+   * @param ownerId  Authenticated user's UUID
+   * @return Saved sector UUID
+   * @throws ResponseStatusException 404 Not Found when updating a sector not owned by the user
+   */
+  public UUID save(Sector incoming, UUID ownerId) {
+    Sector sector;
+
+    if (incoming.getId() != null) {
+      sector = getById(incoming.getId(), ownerId);
+      sector.setName(incoming.getName());
+
+      if (incoming.getActive() != null) {
+        sector.setActive(incoming.getActive());
+      }
+    } else {
+      sector = Sector.builder()
+        .name(incoming.getName())
+        .userId(ownerId)
+        .active(incoming.getActive() != null ? incoming.getActive() : true)
+        .build();
+    }
+
+    Sector savedSector = sectorRepository.save(sector);
+    return savedSector.getId();
   }
 
-  public void delete(UUID sectorId) {
-    Sector sector = sectorRepository.findById(sectorId).orElseThrow(() -> new RuntimeException("Sector not found!"));
-
+  /**
+   * Soft-delete a sector owned by the authenticated user.
+   *
+   * @param sectorId Sector UUID
+   * @param ownerId  Authenticated user's UUID
+   */
+  public void delete(UUID sectorId, UUID ownerId) {
+    Sector sector = getById(sectorId, ownerId);
     sector.setDeletedAt(Instant.now());
     sectorRepository.save(sector);
   }
-
 }

@@ -10,18 +10,15 @@ import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.responses.TicketCounts;
 import com.crm.karma.responses.TicketListResponse;
 import com.crm.karma.responses.TicketResponse;
+import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.TicketService;
 import com.crm.karma.services.TicketSseHub;
-import com.crm.karma.services.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
@@ -32,170 +29,171 @@ import java.util.UUID;
 @Tag(name = "Tickets")
 public class TicketController {
 
-  private final UserService userService;
   private final TicketSseHub ticketSseHub;
   private final TicketService ticketService;
+  private final AuthenticatedUserService authenticatedUserService;
 
   public TicketController(
-    UserService userService,
     TicketSseHub ticketSseHub,
-    TicketService ticketService
+    TicketService ticketService,
+    AuthenticatedUserService authenticatedUserService
   ) {
-    this.userService = userService;
     this.ticketSseHub = ticketSseHub;
     this.ticketService = ticketService;
+    this.authenticatedUserService = authenticatedUserService;
   }
 
   /**
-   * List paginated tickets.
-   * Users and members pass userId. Support passes supportId.
-   * Search, status, and dates are optional. Page size must be 5.
+   * List paginated tickets scoped to the authenticated user.
    *
+   * @param authentication          Spring Security authentication
    * @param listTicketsQueryRequest Page, page size, and optional filters
    * @return The page plus the totals used by the paginator
    */
   @Operation(summary = "List paginated tickets")
   @GetMapping("/list")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
-  public TicketListResponse listTickets(ListTicketsQueryRequest listTicketsQueryRequest) {
-    return ticketService.listTickets(listTicketsQueryRequest);
+  public TicketListResponse listTickets(
+    Authentication authentication,
+    ListTicketsQueryRequest listTicketsQueryRequest
+  ) {
+    User actor = authenticatedUserService.requireUser(authentication);
+    return ticketService.listTickets(listTicketsQueryRequest, actor);
   }
 
   /**
-   * Count tickets for the home cards.
-   * Pass userId for a user or member. Pass supportId for support.
-   * User and member counts use userId for every status.
-   * Support open count is every open ticket. The other three support counts use supportId.
-   * all is the sum of those four counts.
+   * Count tickets for the home cards, scoped to the authenticated user.
    *
-   * @param userId    Owner id
-   * @param supportId Support id
+   * @param authentication Spring Security authentication
    * @return Open, in progress, resolved, cancelled, and the sum of those four
    */
   @Operation(summary = "Count tickets for the home cards")
   @GetMapping("/counts")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
-  public TicketCounts countTickets(
-    @RequestParam(required = false) UUID userId,
-    @RequestParam(required = false) UUID supportId
-  ) {
-    return ticketService.countTickets(userId, supportId);
+  public TicketCounts countTickets(Authentication authentication) {
+    User actor = authenticatedUserService.requireUser(authentication);
+    return ticketService.countTickets(actor);
   }
 
   /**
-   * List every ticket visible to the caller, without pagination.
-   * Users and members pass userId. Support passes supportId.
+   * List every ticket visible to the authenticated user, without pagination.
    *
-   * @param userId    Owner id
-   * @param supportId Support id
+   * @param authentication Spring Security authentication
    * @return Visible tickets, newest first
    */
   @Operation(summary = "List every visible ticket")
   @GetMapping("/list-all")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
-  public List<TicketResponse> listAll(
-    @RequestParam(required = false) UUID userId,
-    @RequestParam(required = false) UUID supportId
-  ) {
-    return ticketService.listAll(userId, supportId);
+  public List<TicketResponse> listAll(Authentication authentication) {
+    User actor = authenticatedUserService.requireUser(authentication);
+    return ticketService.listAll(actor);
   }
 
   /**
-   * List the visible tickets selected by id.
+   * List the visible tickets selected by ID for the authenticated user.
    *
-   * @param userId          Owner id
-   * @param supportId       Support id
-   * @param getByIdsRequest Selected ticket ids
+   * @param authentication  Spring Security authentication
+   * @param getByIdsRequest Selected ticket IDs
    * @return Matching visible tickets
    */
   @Operation(summary = "List visible tickets by id")
   @PostMapping("/list-by-ids")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
   public List<TicketResponse> listByIds(
-    @RequestParam(required = false) UUID userId,
-    @RequestParam(required = false) UUID supportId,
+    Authentication authentication,
     @RequestBody GetByIdsRequest getByIdsRequest
   ) {
-    return ticketService.listByIds(userId, supportId, getByIdsRequest.getIds());
+    User actor = authenticatedUserService.requireUser(authentication);
+    return ticketService.listByIds(actor, getByIdsRequest.getIds());
   }
 
   /**
    * Open an SSE stream for the authenticated user.
    *
+   * @param authentication Spring Security authentication
    * @return Long-lived emitter scoped to the JWT subject
    */
   @Operation(summary = "Subscribe to ticket events of the logged user")
   @GetMapping(value = "stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-  public SseEmitter streamTickets() {
-    return ticketSseHub.subscribe(authenticatedUser().getId());
+  @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
+  public SseEmitter streamTickets(Authentication authentication) {
+    UUID userId = authenticatedUserService.requireUserId(authentication);
+    return ticketSseHub.subscribe(userId);
   }
 
   /**
-   * Add a new ticket
+   * Add a new ticket owned by the authenticated user.
    *
-   * @param addTicketRequest Object with user ID, title, and description.
+   * @param authentication   Spring Security authentication
+   * @param addTicketRequest Ticket title and description
+   * @return Success status
    */
   @Operation(summary = "Add a new ticket")
   @PostMapping("/create")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER')")
-  public StatusResponse create(@RequestBody AddTicketRequest addTicketRequest) {
-    ticketService.add(addTicketRequest);
+  public StatusResponse create(
+    Authentication authentication,
+    @RequestBody AddTicketRequest addTicketRequest
+  ) {
+    User owner = authenticatedUserService.requireUser(authentication);
+    ticketService.add(addTicketRequest, owner);
     return new StatusResponse("success");
   }
 
   /**
-   * Support accepts a user ticket
+   * Support accepts an open ticket.
    *
-   * @param acceptTicketRequest Object with ticket ID and support ID
+   * @param authentication      Spring Security authentication
+   * @param acceptTicketRequest Object with ticket ID
+   * @return Success status
    */
   @Operation(summary = "Accept a user/member ticket")
   @PostMapping("/accept")
   @PreAuthorize("hasAnyRole('SUPPORT')")
-  public StatusResponse accept(@RequestBody AcceptTicketRequest acceptTicketRequest) {
-    ticketService.acceptTicket(acceptTicketRequest);
+  public StatusResponse accept(
+    Authentication authentication,
+    @RequestBody AcceptTicketRequest acceptTicketRequest
+  ) {
+    User support = authenticatedUserService.requireUser(authentication);
+    ticketService.acceptTicket(acceptTicketRequest.ticketId(), support);
     return new StatusResponse("success");
   }
 
   /**
-   * * User, member, or support resolves the ticket
+   * Owner or assigned support resolves an in-progress ticket.
    *
-   * @param ticketId Ticket ID
+   * @param authentication Spring Security authentication
+   * @param ticketId       Ticket ID
+   * @return Success status
    */
   @Operation(summary = "Resolve a user/member ticket")
   @PostMapping("/resolve/{ticketId}")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'SUPPORT')")
-  public StatusResponse resolve(@PathVariable UUID ticketId) {
-    ticketService.finalizeTicket(ticketId, TicketStatus.RESOLVED, authenticatedUser());
+  public StatusResponse resolve(
+    Authentication authentication,
+    @PathVariable UUID ticketId
+  ) {
+    User actor = authenticatedUserService.requireUser(authentication);
+    ticketService.finalizeTicket(ticketId, TicketStatus.RESOLVED, actor);
     return new StatusResponse("success");
   }
 
   /**
-   * User, member, or support cancels the ticket
+   * Owner or assigned support cancels a ticket.
    *
-   * @param ticketId Ticket ID
+   * @param authentication Spring Security authentication
+   * @param ticketId       Ticket ID
+   * @return Success status
    */
   @Operation(summary = "Cancel a user/member ticket")
   @PostMapping("/cancel/{ticketId}")
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'SUPPORT')")
-  public StatusResponse cancel(@PathVariable UUID ticketId) {
-    ticketService.finalizeTicket(ticketId, TicketStatus.CANCELLED, authenticatedUser());
+  public StatusResponse cancel(
+    Authentication authentication,
+    @PathVariable UUID ticketId
+  ) {
+    User actor = authenticatedUserService.requireUser(authentication);
+    ticketService.finalizeTicket(ticketId, TicketStatus.CANCELLED, actor);
     return new StatusResponse("success");
-  }
-
-  private User authenticatedUser() {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-    if (authentication == null || authentication.getPrincipal() == null) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
-    }
-
-    String email = authentication.getPrincipal().toString();
-    User user = userService.getByEmail(email);
-
-    if (user == null) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
-    }
-
-    return user;
   }
 }

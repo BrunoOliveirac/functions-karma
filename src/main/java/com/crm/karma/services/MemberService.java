@@ -5,9 +5,7 @@ import com.crm.karma.models.Credential;
 import com.crm.karma.models.User;
 import com.crm.karma.models.UserMember;
 import com.crm.karma.repositories.UserRepository;
-import com.crm.karma.requests.CheckMemberEmailRequest;
 import com.crm.karma.requests.CreateMemberRequest;
-import com.crm.karma.requests.UpdateMemberRequest;
 import com.crm.karma.responses.StatusResponse;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
@@ -15,10 +13,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Business logic for creating and managing {@link UserType#MEMBER} accounts linked to an owning user.
+ */
 @Service
 public class MemberService {
 
@@ -45,96 +45,111 @@ public class MemberService {
     this.projectMemberService = projectMemberService;
   }
 
-  public List<User> getAll() {
-    return userRepository.findAllByTypeAndDeletedAtIsNullOrderByNameAsc(UserType.MEMBER);
-  }
+  /**
+   * Fetch an active member that is explicitly linked to {@code ownerId}.
+   *
+   * @param memberId Target member UUID
+   * @param ownerId  Authenticated owning user UUID
+   * @return The linked member
+   * @throws ResponseStatusException 403 Forbidden if not linked, or 404 Not Found if member does not exist
+   */
+  public User getLinkedMember(UUID memberId, UUID ownerId) {
+    if (userMemberService.findByMemberIdAndUserId(memberId, ownerId).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Member is not linked to your account!");
+    }
 
-  public User getById(UUID memberId) {
     return userRepository
       .findByIdAndTypeAndDeletedAtIsNull(memberId, UserType.MEMBER)
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found!"));
   }
 
-  public StatusResponse checkEmail(CheckMemberEmailRequest request) {
-    // Check if there is a user with the provided e-mail
-    var existingUser = userRepository.findByEmail(request.getEmail());
-    if (existingUser.isEmpty()) return new StatusResponse("available");
+  /**
+   * Check whether an e-mail can be used to create or link a member for {@code ownerId}.
+   *
+   * @param email   Candidate member e-mail
+   * @param ownerId Authenticated owning user UUID
+   * @return Status: {@code available}, {@code already-linked}, {@code to-link}, or {@code in-use}
+   */
+  public StatusResponse checkEmail(String email, UUID ownerId) {
+    var existingUser = userRepository.findByEmail(email);
 
-    // Check if the found member is already link to the user
+    if (existingUser.isEmpty()) {
+      return new StatusResponse("available");
+    }
+
     Optional<UserMember> userMember = userMemberService
-      .findByMemberIdAndUserId(existingUser.get().getId(), request.getUserId());
+      .findByMemberIdAndUserId(existingUser.get().getId(), ownerId);
 
-    if (userMember.isPresent()) return new StatusResponse("already-linked");
+    if (userMember.isPresent()) {
+      return new StatusResponse("already-linked");
+    }
 
     UserType userType = existingUser.get().getType();
-    if (userType == UserType.MEMBER) return new StatusResponse("to-link");
+
+    if (userType == UserType.MEMBER) {
+      return new StatusResponse("to-link");
+    }
 
     return new StatusResponse("in-use");
   }
 
+  /**
+   * Create a new member user, link it to {@code owner}, and assign initial owned projects.
+   *
+   * @param request Member creation payload
+   * @param owner   Authenticated owning user
+   */
   @Transactional
-  public void add(CreateMemberRequest request) {
-    StatusResponse statusResponse = checkEmail(
-      CheckMemberEmailRequest
-        .builder()
-        .userId(request.getUserId())
-        .email(request.getEmail())
-        .build()
-    );
+  public void add(CreateMemberRequest request, User owner) {
+    StatusResponse statusResponse = checkEmail(request.getEmail(), owner.getId());
 
-    if (!statusResponse.status().equals("available")) return;
+    if (!statusResponse.status().equals("available")) {
+      return;
+    }
 
-    // Get the logged user
-    User user = userRepository
-      .findById(request.getUserId())
-      .orElseThrow(() -> new RuntimeException("User not found!"));
-
-    // Build the member object
     User member = User.builder()
       .name(request.getName())
       .email(request.getEmail().trim().toLowerCase())
       .type(UserType.MEMBER)
       .build();
 
-    // Create the member and his credential
     User createdMember = userService.add(member);
     String hash = passwordService.hashPassword(request.getPassword());
     credentialService.add(hash, createdMember.getId());
 
-    // Create user-member and project-member links
-    userMemberService.add(createdMember, user);
-    projectMemberService.saveAll(request.getProjectIds(), user, createdMember);
+    userMemberService.add(createdMember, owner);
+    projectMemberService.saveAll(request.getProjectIds(), owner, createdMember);
   }
 
-  public void update(UpdateMemberRequest request) {
-    var existingUser = userRepository.findByEmailAndIdNot(request.getEmail(), request.getId());
-
-    if (existingUser.isPresent()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "E-mail already exists!");
-    }
-
-    User member = getById(request.getId());
-    member.setName(request.getName());
-    member.setEmail(request.getEmail().trim().toLowerCase());
-
-    userService.save(member);
-  }
-
-  public void updatePassword(UUID memberId, String password) {
-    getById(memberId);
+  /**
+   * Update the password of a member linked to {@code ownerId}.
+   *
+   * @param memberId Target member UUID
+   * @param password New plain-text password to hash
+   * @param ownerId  Authenticated owning user UUID
+   */
+  public void updatePassword(UUID memberId, String password, UUID ownerId) {
+    getLinkedMember(memberId, ownerId);
     String hash = passwordService.hashPassword(password);
     credentialService.updatePassword(memberId, hash);
   }
 
-  public void delete(UUID memberId) {
-    User member = getById(memberId);
+  /**
+   * Soft-delete a member linked to {@code ownerId}.
+   *
+   * @param memberId Target member UUID
+   * @param ownerId  Authenticated owning user UUID
+   */
+  public void delete(UUID memberId, UUID ownerId) {
+    User member = getLinkedMember(memberId, ownerId);
     member.setDeletedAt(Instant.now());
     member.setEmail(UUID.randomUUID() + "@deleted.internal");
 
     Credential credential = credentialService.getByUserId(memberId);
 
-    if (credential == null)
+    if (credential == null) {
       throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Credential not found!");
+    }
 
     credentialService.delete(credential.getId());
     userService.save(member);

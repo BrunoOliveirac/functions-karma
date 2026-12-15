@@ -14,9 +14,6 @@ public class UpsertProjectRequest {
   @Schema(description = "Project's name")
   private String name;
 
-  @Schema(description = "ID of user who created it")
-  private UUID userId;
-
   @Schema(description = "ID of client linked to the project")
   private UUID clientId;
 }

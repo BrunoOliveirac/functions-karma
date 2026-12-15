@@ -19,9 +19,6 @@ public class CreateMemberRequest {
   @Schema(description = "Member's password (required on create)")
   private String password;
 
-  @Schema(description = "Logged user ID")
-  private UUID userId;
-
   @Schema(description = "Project IDs")
   private List<UUID> projectIds;
 }

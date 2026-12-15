@@ -111,20 +111,32 @@ public class NotificationService {
       .forEach(notificationSseHub::publishCreated);
   }
 
-  public void markNotificationAsRead(UUID notificationId) {
+  /**
+   * Mark a single notification owned by {@code userId} as read.
+   *
+   * @param notificationId Notification UUID
+   * @param userId         Authenticated recipient UUID
+   * @throws ResponseStatusException 404 Not Found when not found or owned by another user
+   */
+  public void markNotificationAsRead(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
-      .findById(notificationId)
-      .orElseThrow(() -> new RuntimeException("Notification not found!"));
+      .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found!"));
 
     notification.setRead(true);
     notificationRepository.save(notification);
   }
 
+  /**
+   * Mark all unread notifications owned by {@code userId} as read.
+   *
+   * @param userId Authenticated recipient UUID
+   */
   public void markAllNotificationAsRead(UUID userId) {
-    List<Notification> notifications = notificationRepository.findByUserId(userId);
+    List<Notification> notifications = notificationRepository.findByUserIdAndDeletedAtIsNullAndReadIsFalse(userId);
 
     if (notifications.isEmpty()) {
-      throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Notifications not found!");
+      return;
     }
 
     for (Notification notification : notifications) {
@@ -134,10 +146,17 @@ public class NotificationService {
     notificationRepository.saveAll(notifications);
   }
 
-  public void delete(UUID notificationId) {
+  /**
+   * Soft-delete a notification owned by {@code userId}.
+   *
+   * @param notificationId Notification UUID
+   * @param userId         Authenticated recipient UUID
+   * @throws ResponseStatusException 404 Not Found when not found or owned by another user
+   */
+  public void delete(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
-      .findById(notificationId)
-      .orElseThrow(() -> new RuntimeException("Notification not found!"));
+      .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found!"));
 
     notification.setDeletedAt(Instant.now());
     notificationRepository.save(notification);
