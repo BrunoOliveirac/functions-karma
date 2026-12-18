@@ -2,6 +2,8 @@ package com.crm.karma.services;
 
 import com.crm.karma.enums.TicketStatus;
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.ConflictException;
+import com.crm.karma.exceptions.ForbiddenActionException;
 import com.crm.karma.models.Ticket;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.TicketRepository;
@@ -12,7 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
@@ -90,12 +91,12 @@ class TicketServiceTest {
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ConflictException exception = assertThrows(
+      ConflictException.class,
       () -> ticketService.acceptTicket(ticket.getId(), otherSupport)
     );
 
-    assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     verify(ticketRepository, never()).save(any());
   }
 
@@ -202,12 +203,12 @@ class TicketServiceTest {
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ForbiddenActionException exception = assertThrows(
+      ForbiddenActionException.class,
       () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.CANCELLED, attacker)
     );
 
-    assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
     verify(ticketRepository, never()).save(any());
   }
 
@@ -220,12 +221,12 @@ class TicketServiceTest {
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ForbiddenActionException exception = assertThrows(
+      ForbiddenActionException.class,
       () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, otherSupport)
     );
 
-    assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
     verify(ticketRepository, never()).save(any());
   }
 
@@ -236,12 +237,12 @@ class TicketServiceTest {
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ConflictException exception = assertThrows(
+      ConflictException.class,
       () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, owner)
     );
 
-    assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     verify(ticketRepository, never()).save(any());
   }
 
@@ -253,12 +254,12 @@ class TicketServiceTest {
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ConflictException exception = assertThrows(
+      ConflictException.class,
       () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, support)
     );
 
-    assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     verify(notificationService, never()).add(any(), any(), any(), any(), any(), any());
   }
 

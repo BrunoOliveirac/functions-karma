@@ -3,6 +3,10 @@ package com.crm.karma.services;
 import com.crm.karma.enums.ChatCloseReason;
 import com.crm.karma.enums.TicketStatus;
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.BusinessRuleException;
+import com.crm.karma.exceptions.ConflictException;
+import com.crm.karma.exceptions.ForbiddenActionException;
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Ticket;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.TicketRepository;
@@ -83,7 +87,7 @@ public class TicketService {
     try {
       return ZoneId.of(timeZone.trim());
     } catch (DateTimeException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid time zone");
+      throw new BusinessRuleException("Invalid time zone");
     }
   }
 
@@ -102,7 +106,7 @@ public class TicketService {
    */
   public TicketListResponse listTickets(ListTicketsQueryRequest request, User actor) {
     if (!PAGE_SIZES.contains(request.pageSize())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page size must be 3, 4 or 5");
+      throw new BusinessRuleException("Page size must be 3, 4 or 5");
     }
 
     int page = Math.max(request.page(), 1);
@@ -222,19 +226,21 @@ public class TicketService {
    *
    * @param ticketId Ticket UUID
    * @param support  Authenticated support user
-   * @throws ResponseStatusException 403 if actor is not SUPPORT, 404 if ticket not found, 409 if ticket is not OPEN
+   * @throws ForbiddenActionException  403 if actor is not SUPPORT
+   * @throws ResourceNotFoundException 404 if ticket not found
+   * @throws ConflictException         409 if ticket is not OPEN
    */
   @Transactional
   public void acceptTicket(UUID ticketId, User support) {
     if (support == null || support.getType() != UserType.SUPPORT) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only support users can accept tickets");
+      throw new ForbiddenActionException("Only support users can accept tickets");
     }
 
     Ticket ticket = ticketRepository.findById(ticketId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
 
     if (ticket.getStatus() != TicketStatus.OPEN || ticket.getSupport() != null) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only open tickets can be accepted");
+      throw new ConflictException("Only open tickets can be accepted");
     }
 
     TicketStatus previousStatus = ticket.getStatus();
@@ -254,17 +260,19 @@ public class TicketService {
    * @param ticketId Ticket UUID
    * @param status   Target terminal status ({@link TicketStatus#RESOLVED} or {@link TicketStatus#CANCELLED})
    * @param actor    Authenticated user performing the transition
-   * @throws ResponseStatusException 400 for invalid target status, 403 if actor is unauthorized,
-   *                                 404 if ticket not found, 409 if state transition is invalid
+   * @throws BusinessRuleException     400 for invalid target status
+   * @throws ForbiddenActionException  403 if actor is not permitted
+   * @throws ResourceNotFoundException 404 if ticket not found
+   * @throws ConflictException         409 if state transition is invalid
    */
   @Transactional
   public void finalizeTicket(UUID ticketId, TicketStatus status, User actor) {
     if (status != TicketStatus.RESOLVED && status != TicketStatus.CANCELLED) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid target ticket status");
+      throw new BusinessRuleException("Invalid target ticket status");
     }
 
     Ticket ticket = ticketRepository.findById(ticketId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
 
     assertCanFinalize(ticket, actor);
     assertValidFinalizationTransition(ticket.getStatus(), status);
@@ -287,7 +295,7 @@ public class TicketService {
   @Transactional
   public void finalizeTicketByInactivity(UUID ticketId) {
     Ticket ticket = ticketRepository.findById(ticketId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
 
     if (ticket.getStatus() != TicketStatus.IN_PROGRESS) {
       return;
@@ -316,23 +324,18 @@ public class TicketService {
       && actor.getId().equals(ticket.getSupport().getId());
 
     if (!isOwner && !isAssignedSupport) {
-      throw new ResponseStatusException(
-        HttpStatus.FORBIDDEN,
-        "You are not allowed to modify this ticket"
-      );
+      throw new ForbiddenActionException("You are not allowed to modify this ticket");
     }
   }
 
   private void assertValidFinalizationTransition(TicketStatus currentStatus, TicketStatus targetStatus) {
     if (currentStatus == TicketStatus.IN_PROGRESS) return;
-    
 
     if (currentStatus == TicketStatus.OPEN && targetStatus == TicketStatus.CANCELLED) {
       return;
     }
 
-    throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
+    throw new ConflictException(
       "Cannot transition ticket from " + currentStatus + " to " + targetStatus
     );
   }

@@ -1,5 +1,6 @@
 package com.crm.karma.services;
 
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.ClientRepository;
 import com.crm.karma.repositories.NotificationRepository;
@@ -13,9 +14,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -79,12 +82,12 @@ class ResourceOwnershipTest {
     when(projectRepository.findByIdAndUserIdAndDeletedAtIsNull(foreignProjectId, attackerId))
       .thenReturn(Optional.empty());
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ResourceNotFoundException exception = assertThrows(
+      ResourceNotFoundException.class,
       () -> projectService.toggleActive(foreignProjectId, attackerId)
     );
 
-    assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     verify(projectRepository, never()).save(any());
   }
 
@@ -114,13 +117,24 @@ class ResourceOwnershipTest {
     when(notificationRepository.findByIdAndUserIdAndDeletedAtIsNull(foreignNotificationId, attackerId))
       .thenReturn(Optional.empty());
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ResourceNotFoundException exception = assertThrows(
+      ResourceNotFoundException.class,
       () -> notificationService.markNotificationAsRead(foreignNotificationId, attackerId)
     );
 
-    assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     verify(notificationRepository, never()).save(any());
+  }
+
+  @Test
+  void notificationMarkAllAsReadDoesNothingWhenNoUnreadNotificationsExist() {
+    UUID userId = UUID.randomUUID();
+
+    when(notificationRepository.findByUserIdAndDeletedAtIsNullAndReadIsFalse(userId))
+      .thenReturn(List.of());
+
+    assertDoesNotThrow(() -> notificationService.markAllNotificationAsRead(userId));
+    verify(notificationRepository, never()).saveAll(any());
   }
 
   @Test
@@ -131,12 +145,12 @@ class ResourceOwnershipTest {
     when(notificationRepository.findByIdAndUserIdAndDeletedAtIsNull(foreignNotificationId, attackerId))
       .thenReturn(Optional.empty());
 
-    ResponseStatusException exception = assertThrows(
-      ResponseStatusException.class,
+    ResourceNotFoundException exception = assertThrows(
+      ResourceNotFoundException.class,
       () -> notificationService.delete(foreignNotificationId, attackerId)
     );
 
-    assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     verify(notificationRepository, never()).save(any());
   }
 }

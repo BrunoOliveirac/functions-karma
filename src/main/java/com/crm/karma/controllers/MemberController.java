@@ -1,6 +1,7 @@
 package com.crm.karma.controllers;
 
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.UserRepository;
 import com.crm.karma.requests.*;
@@ -14,11 +15,9 @@ import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -187,7 +186,7 @@ public class MemberController {
 
     User member = userRepository
       .findByEmailAndTypeAndDeletedAtIsNull(linkMemberRequest.getEmail(), UserType.MEMBER)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Member not found!"));
 
     userMemberService.add(member, owner);
 

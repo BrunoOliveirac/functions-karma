@@ -1,12 +1,12 @@
 package com.crm.karma.services;
 
+import com.crm.karma.exceptions.BusinessRuleException;
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Client;
 import com.crm.karma.models.Project;
 import com.crm.karma.repositories.ProjectRepository;
 import com.crm.karma.requests.UpsertProjectRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -67,11 +67,11 @@ public class ProjectService {
    * @param projectId Project UUID
    * @param ownerId   Authenticated user's UUID
    * @return The owned project
-   * @throws ResponseStatusException 404 Not Found when the project does not exist or belongs to another user
+   * @throws ResourceNotFoundException 404 Not Found when the project does not exist or belongs to another user
    */
   public Project getById(UUID projectId, UUID ownerId) {
     return projectRepository.findByIdAndUserIdAndDeletedAtIsNull(projectId, ownerId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Project not found!"));
   }
 
   /**
@@ -80,11 +80,12 @@ public class ProjectService {
    * @param upsertProject Project payload
    * @param ownerId       Authenticated user's UUID
    * @return Saved project UUID
-   * @throws ResponseStatusException 400 Bad Request if clientId is missing, or 404 Not Found if project/client is not owned
+   * @throws BusinessRuleException     400 Bad Request if clientId is missing
+   * @throws ResourceNotFoundException 404 Not Found if project is not owned
    */
   public UUID save(UpsertProjectRequest upsertProject, UUID ownerId) {
     if (upsertProject.getClientId() == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client ID is required!");
+      throw new BusinessRuleException("Client ID is required!");
     }
 
     Project project = upsertProject.getId() != null

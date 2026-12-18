@@ -1,5 +1,6 @@
 package com.crm.karma.services;
 
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Notification;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.NotificationRepository;
@@ -10,9 +11,7 @@ import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -116,12 +115,12 @@ public class NotificationService {
    *
    * @param notificationId Notification UUID
    * @param userId         Authenticated recipient UUID
-   * @throws ResponseStatusException 404 Not Found when not found or owned by another user
+   * @throws ResourceNotFoundException 404 Not Found when not found or owned by another user
    */
   public void markNotificationAsRead(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
       .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Notification not found!"));
 
     notification.setRead(true);
     notificationRepository.save(notification);
@@ -151,12 +150,12 @@ public class NotificationService {
    *
    * @param notificationId Notification UUID
    * @param userId         Authenticated recipient UUID
-   * @throws ResponseStatusException 404 Not Found when not found or owned by another user
+   * @throws ResourceNotFoundException 404 Not Found when not found or owned by another user
    */
   public void delete(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
       .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Notification not found!"));
 
     notification.setDeletedAt(Instant.now());
     notificationRepository.save(notification);

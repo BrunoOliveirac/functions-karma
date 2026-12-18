@@ -1,8 +1,10 @@
 package com.crm.karma.controllers;
 
+import com.crm.karma.exceptions.ConflictException;
 import com.crm.karma.filters.RateLimitFilter;
 import com.crm.karma.models.User;
 import com.crm.karma.requests.LoginRequest;
+import com.crm.karma.requests.RegisterRequest;
 import com.crm.karma.services.CredentialService;
 import com.crm.karma.services.JwtService;
 import com.crm.karma.services.PasswordService;
@@ -59,5 +61,22 @@ class AuthControllerLoginLockTest {
     assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
     assertEquals(AuthController.ACCOUNT_LOCKED_DETAIL, exception.getReason());
     assertNotEquals(RateLimitFilter.RATE_LIMIT_DETAIL, exception.getReason());
+  }
+
+  @Test
+  void registerThrowsConflictWhenEmailAlreadyExists() {
+    User existingUser = User.builder().email("duplicate@email.com").build();
+    RegisterRequest request = mock(RegisterRequest.class);
+    when(request.getEmail()).thenReturn("duplicate@email.com");
+    when(userService.getByEmail("duplicate@email.com")).thenReturn(existingUser);
+
+    ConflictException exception = assertThrows(
+      ConflictException.class,
+      () -> authController.register(request)
+    );
+
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+    assertEquals("EMAIL_ALREADY_EXISTS", exception.getCode());
+    assertEquals("E-mail already exists!", exception.getMessage());
   }
 }

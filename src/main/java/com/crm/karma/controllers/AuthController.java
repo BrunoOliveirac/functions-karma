@@ -1,7 +1,7 @@
 package com.crm.karma.controllers;
 
-
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.ConflictException;
 import com.crm.karma.models.Credential;
 import com.crm.karma.models.User;
 import com.crm.karma.requests.LoginRequest;
@@ -133,10 +133,11 @@ public class AuthController {
   }
 
   /**
-   * Create a new user and sign in him
+   * Create a new user and sign them in.
    *
    * @param request An object with name, email, and password attributes
-   * @return Returns the token when successful. Otherwise, returns UNAUTHORIZED when a user with e-mail provided is already exists
+   * @return JWT token when successful
+   * @throws ConflictException 409 Conflict when a user with the provided e-mail already exists
    */
   @Transactional
   @Operation(summary = "Create a new user")
@@ -145,7 +146,7 @@ public class AuthController {
     User existsUser = userService.getByEmail(request.getEmail());
 
     if (existsUser != null) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail already exists!");
+      throw new ConflictException("E-mail already exists!", "EMAIL_ALREADY_EXISTS");
     }
 
     User newUser = User.builder()
