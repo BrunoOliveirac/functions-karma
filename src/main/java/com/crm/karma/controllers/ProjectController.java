@@ -1,8 +1,8 @@
 package com.crm.karma.controllers;
 
-import com.crm.karma.models.Project;
 import com.crm.karma.requests.GetByIdsRequest;
 import com.crm.karma.requests.UpsertProjectRequest;
+import com.crm.karma.responses.ProjectResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.ProjectService;
@@ -40,9 +40,12 @@ public class ProjectController {
    */
   @Operation(summary = "List all projects of the authenticated account")
   @GetMapping("/list")
-  public List<Project> listProjects(Authentication authentication) {
+  public List<ProjectResponse> listProjects(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return projectService.getAll(ownerId);
+
+    return projectService.getAll(ownerId).stream()
+      .map(ProjectResponse::from)
+      .toList();
   }
 
   /**
@@ -53,9 +56,12 @@ public class ProjectController {
    */
   @Operation(summary = "List all active projects of the authenticated account")
   @GetMapping("/list-actives")
-  public List<Project> listActiveProjects(Authentication authentication) {
+  public List<ProjectResponse> listActiveProjects(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return projectService.getAllActive(ownerId);
+
+    return projectService.getAllActive(ownerId).stream()
+      .map(ProjectResponse::from)
+      .toList();
   }
 
   /**
@@ -67,9 +73,9 @@ public class ProjectController {
    */
   @Operation(summary = "Get a specific project")
   @GetMapping("/{projectId}")
-  public Project getProject(Authentication authentication, @PathVariable UUID projectId) {
+  public ProjectResponse getProject(Authentication authentication, @PathVariable UUID projectId) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return projectService.getById(projectId, ownerId);
+    return ProjectResponse.from(projectService.getById(projectId, ownerId));
   }
 
   /**
@@ -81,12 +87,15 @@ public class ProjectController {
    */
   @Operation(summary = "List specific projects")
   @PostMapping("/list-by-ids")
-  public List<Project> listByIds(
+  public List<ProjectResponse> listByIds(
     Authentication authentication,
     @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return projectService.getByIds(getByIdsRequest.getIds(), ownerId);
+
+    return projectService.getByIds(getByIdsRequest.getIds(), ownerId).stream()
+      .map(ProjectResponse::from)
+      .toList();
   }
 
   /**

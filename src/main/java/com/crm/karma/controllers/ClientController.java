@@ -1,9 +1,9 @@
 package com.crm.karma.controllers;
 
-import com.crm.karma.models.Client;
 import com.crm.karma.requests.CheckEmailRequest;
 import com.crm.karma.requests.GetByIdsRequest;
 import com.crm.karma.requests.UpsertClientRequest;
+import com.crm.karma.responses.ClientResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.ClientService;
@@ -42,9 +42,12 @@ public class ClientController {
    */
   @Operation(summary = "List all clients of the authenticated account")
   @GetMapping("/list")
-  public List<Client> listClients(Authentication authentication) {
+  public List<ClientResponse> listClients(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return clientService.getAll(ownerId);
+
+    return clientService.getAll(ownerId).stream()
+      .map(ClientResponse::from)
+      .toList();
   }
 
   /**
@@ -56,9 +59,9 @@ public class ClientController {
    */
   @Operation(summary = "Get a specific client")
   @GetMapping("/{clientId}")
-  public Client getClient(Authentication authentication, @PathVariable UUID clientId) {
+  public ClientResponse getClient(Authentication authentication, @PathVariable UUID clientId) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return clientService.getById(clientId, ownerId);
+    return ClientResponse.from(clientService.getById(clientId, ownerId));
   }
 
   /**
@@ -70,12 +73,15 @@ public class ClientController {
    */
   @Operation(summary = "List specific clients")
   @PostMapping("/list-by-ids")
-  public List<Client> listByIds(
+  public List<ClientResponse> listByIds(
     Authentication authentication,
     @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return clientService.getByIds(getByIdsRequest.getIds(), ownerId);
+
+    return clientService.getByIds(getByIdsRequest.getIds(), ownerId).stream()
+      .map(ClientResponse::from)
+      .toList();
   }
 
   /**

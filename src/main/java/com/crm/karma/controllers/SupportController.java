@@ -1,10 +1,10 @@
 package com.crm.karma.controllers;
 
-import com.crm.karma.models.User;
 import com.crm.karma.requests.CheckSupportEmailRequest;
 import com.crm.karma.requests.UpdateSupportPasswordRequest;
 import com.crm.karma.requests.UpsertSupportRequest;
 import com.crm.karma.responses.StatusResponse;
+import com.crm.karma.responses.UserResponse;
 import com.crm.karma.services.SupportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,8 +34,10 @@ public class SupportController {
    */
   @Operation(summary = "List all supports")
   @GetMapping("/list")
-  public List<User> listSupports() {
-    return supportService.getAll();
+  public List<UserResponse> listSupports() {
+    return supportService.getAll().stream()
+      .map(UserResponse::from)
+      .toList();
   }
 
   /**

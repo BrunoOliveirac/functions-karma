@@ -7,6 +7,7 @@ import com.crm.karma.repositories.NotificationRepository;
 import com.crm.karma.responses.LatestNotificationsResponse;
 import com.crm.karma.responses.NotificationCounts;
 import com.crm.karma.responses.NotificationListResponse;
+import com.crm.karma.responses.NotificationResponse;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -46,7 +47,11 @@ public class NotificationService {
         && notificationRepository.existsByUserIdAndDeletedAtIsNullAndReadIsFalse(userId)
     );
 
-    return new LatestNotificationsResponse(latest, hasUnreadNotifications);
+    List<NotificationResponse> responses = latest.stream()
+      .map(NotificationResponse::from)
+      .toList();
+
+    return new LatestNotificationsResponse(responses, hasUnreadNotifications);
   }
 
   public NotificationListResponse list(UUID userId, int page, String query, String status) {
@@ -67,7 +72,11 @@ public class NotificationService {
       counts = new NotificationCounts(0, 0, 0);
     }
 
-    return new NotificationListResponse(result.getContent(), result.hasNext(), counts);
+    List<NotificationResponse> responses = result.getContent().stream()
+      .map(NotificationResponse::from)
+      .toList();
+
+    return new NotificationListResponse(responses, result.hasNext(), counts);
   }
 
   private String normalizeStatus(String status) {

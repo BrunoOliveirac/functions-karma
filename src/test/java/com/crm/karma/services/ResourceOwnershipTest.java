@@ -1,11 +1,11 @@
 package com.crm.karma.services;
 
 import com.crm.karma.exceptions.ResourceNotFoundException;
-import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.ClientRepository;
 import com.crm.karma.repositories.NotificationRepository;
 import com.crm.karma.repositories.ProjectRepository;
 import com.crm.karma.repositories.SectorRepository;
+import com.crm.karma.requests.UpsertSectorRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,7 +95,7 @@ class ResourceOwnershipTest {
   void sectorSaveReturnsNotFoundWhenUpdatingForeignSector() {
     UUID attackerId = UUID.randomUUID();
     UUID foreignSectorId = UUID.randomUUID();
-    Sector payload = Sector.builder().id(foreignSectorId).name("Hijacked").build();
+    UpsertSectorRequest payload = new UpsertSectorRequest(foreignSectorId, "Hijacked", null);
 
     when(sectorRepository.findByIdAndUserIdAndDeletedAtIsNull(foreignSectorId, attackerId))
       .thenReturn(Optional.empty());

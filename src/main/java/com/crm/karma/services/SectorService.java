@@ -2,6 +2,7 @@ package com.crm.karma.services;
 
 import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.SectorRepository;
+import com.crm.karma.requests.UpsertSectorRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -78,21 +79,21 @@ public class SectorService {
    * @return Saved sector UUID
    * @throws ResponseStatusException 404 Not Found when updating a sector not owned by the user
    */
-  public UUID save(Sector incoming, UUID ownerId) {
+  public UUID save(UpsertSectorRequest incoming, UUID ownerId) {
     Sector sector;
 
-    if (incoming.getId() != null) {
-      sector = getById(incoming.getId(), ownerId);
-      sector.setName(incoming.getName());
+    if (incoming.id() != null) {
+      sector = getById(incoming.id(), ownerId);
+      sector.setName(incoming.name());
 
-      if (incoming.getActive() != null) {
-        sector.setActive(incoming.getActive());
+      if (incoming.active() != null) {
+        sector.setActive(incoming.active());
       }
     } else {
       sector = Sector.builder()
-        .name(incoming.getName())
+        .name(incoming.name())
         .userId(ownerId)
-        .active(incoming.getActive() != null ? incoming.getActive() : true)
+        .active(incoming.active() != null ? incoming.active() : true)
         .build();
     }
 

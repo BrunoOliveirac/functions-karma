@@ -1,12 +1,14 @@
 package com.crm.karma.controllers;
 
-import com.crm.karma.models.Sector;
 import com.crm.karma.requests.GetByIdsRequest;
+import com.crm.karma.requests.UpsertSectorRequest;
+import com.crm.karma.responses.SectorResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.SectorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -39,9 +41,12 @@ public class SectorController {
    */
   @Operation(summary = "List all sectors of the authenticated account")
   @GetMapping("/list")
-  public List<Sector> listSectors(Authentication authentication) {
+  public List<SectorResponse> listSectors(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return sectorService.getAll(ownerId);
+
+    return sectorService.getAll(ownerId).stream()
+      .map(SectorResponse::from)
+      .toList();
   }
 
   /**
@@ -52,9 +57,12 @@ public class SectorController {
    */
   @Operation(summary = "List all active sectors of the authenticated account")
   @GetMapping("/list-actives")
-  public List<Sector> listActiveSectors(Authentication authentication) {
+  public List<SectorResponse> listActiveSectors(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return sectorService.getAllActive(ownerId);
+
+    return sectorService.getAllActive(ownerId).stream()
+      .map(SectorResponse::from)
+      .toList();
   }
 
   /**
@@ -66,9 +74,9 @@ public class SectorController {
    */
   @Operation(summary = "Get a specific sector")
   @GetMapping("/{sectorId}")
-  public Sector getSector(Authentication authentication, @PathVariable UUID sectorId) {
+  public SectorResponse getSector(Authentication authentication, @PathVariable UUID sectorId) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return sectorService.getById(sectorId, ownerId);
+    return SectorResponse.from(sectorService.getById(sectorId, ownerId));
   }
 
   /**
@@ -80,12 +88,15 @@ public class SectorController {
    */
   @Operation(summary = "List specific sectors")
   @PostMapping("/list-by-ids")
-  public List<Sector> listByIds(
+  public List<SectorResponse> listByIds(
     Authentication authentication,
     @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return sectorService.getByIds(getByIdsRequest.getIds(), ownerId);
+
+    return sectorService.getByIds(getByIdsRequest.getIds(), ownerId).stream()
+      .map(SectorResponse::from)
+      .toList();
   }
 
   /**
@@ -97,7 +108,10 @@ public class SectorController {
    */
   @Operation(summary = "Create or edit a sector")
   @PostMapping("/upsert")
-  public UUID upsertSector(Authentication authentication, @RequestBody Sector sector) {
+  public UUID upsertSector(
+    Authentication authentication,
+    @Valid @RequestBody UpsertSectorRequest sector
+  ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
     return sectorService.save(sector, ownerId);
   }

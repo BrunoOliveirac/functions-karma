@@ -7,6 +7,7 @@ import com.crm.karma.repositories.UserRepository;
 import com.crm.karma.requests.*;
 import com.crm.karma.responses.PaginatedResponse;
 import com.crm.karma.responses.StatusResponse;
+import com.crm.karma.responses.UserResponse;
 import com.crm.karma.services.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,7 +61,7 @@ public class MemberController {
    */
   @Operation(summary = "List members linked to the authenticated user")
   @GetMapping("/list")
-  public PaginatedResponse<User> listLinkedMembers(
+  public PaginatedResponse<UserResponse> listLinkedMembers(
     Authentication authentication,
     PaginatedQueryRequest paginatedQueryRequest
   ) {
@@ -73,10 +74,11 @@ public class MemberController {
       pageable
     );
 
-    return new PaginatedResponse<>(
-      paginatedMembers.getContent(),
-      paginatedMembers.getTotalPages()
-    );
+    List<UserResponse> content = paginatedMembers.getContent().stream()
+      .map(UserResponse::from)
+      .toList();
+
+    return new PaginatedResponse<>(content, paginatedMembers.getTotalPages());
   }
 
   /**
@@ -87,9 +89,12 @@ public class MemberController {
    */
   @Operation(summary = "List every member linked to the authenticated user")
   @GetMapping("/list-all")
-  public List<User> listAllLinkedMembers(Authentication authentication) {
+  public List<UserResponse> listAllLinkedMembers(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return userMemberService.listAllLinkedMembers(ownerId);
+
+    return userMemberService.listAllLinkedMembers(ownerId).stream()
+      .map(UserResponse::from)
+      .toList();
   }
 
   /**
@@ -101,12 +106,15 @@ public class MemberController {
    */
   @Operation(summary = "List linked members by id")
   @PostMapping("/list-by-ids")
-  public List<User> listLinkedMembersByIds(
+  public List<UserResponse> listLinkedMembersByIds(
     Authentication authentication,
     @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    return userMemberService.listLinkedMembersByIds(ownerId, getByIdsRequest.getIds());
+
+    return userMemberService.listLinkedMembersByIds(ownerId, getByIdsRequest.getIds()).stream()
+      .map(UserResponse::from)
+      .toList();
   }
 
   /**
