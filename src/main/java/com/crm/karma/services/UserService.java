@@ -3,12 +3,14 @@ package com.crm.karma.services;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
 @Service
+@Transactional(readOnly = true)
 public class UserService {
   public static final int MAX_LOGIN_ATTEMPTS = 5;
   public static final Duration LOGIN_LOCK_DURATION = Duration.ofMinutes(5);
@@ -23,11 +25,13 @@ public class UserService {
     return userRepository.findByEmail(email).orElse(null);
   }
 
+  @Transactional
   public User add(User user) {
     user.setActive(true);
     return userRepository.save(user);
   }
 
+  @Transactional
   public User save(User user) {
     return userRepository.save(user);
   }
@@ -40,6 +44,7 @@ public class UserService {
   /**
    * Clears an expired lock so the user can try again with a fresh attempt counter.
    */
+  @Transactional
   public void clearExpiredLoginLock(User user) {
     Instant lockedUntil = user.getLockedUntil();
     if (lockedUntil != null && !lockedUntil.isAfter(Instant.now())) {
@@ -54,6 +59,7 @@ public class UserService {
    *
    * @return {@code true} when the account became (or already is) locked
    */
+  @Transactional
   public boolean registerFailedLogin(User user) {
     int attempts = Optional.ofNullable(user.getFailedLoginAttempts()).orElse(0) + 1;
     user.setFailedLoginAttempts(attempts);
@@ -68,6 +74,7 @@ public class UserService {
     return false;
   }
 
+  @Transactional
   public void resetLoginAttempts(User user) {
     boolean needsReset =
       (user.getFailedLoginAttempts() != null && user.getFailedLoginAttempts() > 0)

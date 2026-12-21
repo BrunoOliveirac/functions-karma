@@ -35,8 +35,8 @@ public record ClientResponse(
   @Schema(description = "ID of user who created it")
   UUID userId,
 
-  @Schema(description = "Client's budget")
-  Integer budget,
+  @Schema(description = "Client's budget in cents")
+  Long budget,
 
   @Schema(description = "Favorite customer indicator")
   Boolean favorite,

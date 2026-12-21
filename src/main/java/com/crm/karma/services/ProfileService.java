@@ -8,12 +8,14 @@ import com.crm.karma.utils.NormalizerImage;
 import com.crm.karma.validations.Base64JpegValidator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 @Service
+@Transactional(readOnly = true)
 public class ProfileService {
 
   private final UserService userService;
@@ -58,6 +60,7 @@ public class ProfileService {
    * @param request      Profile fields to update
    * @return Updated profile details (includes token when credentials changed)
    */
+  @Transactional
   public ProfileResponse updateProfile(
       String email,
       String currentToken,

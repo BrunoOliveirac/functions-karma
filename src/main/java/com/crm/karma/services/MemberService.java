@@ -7,9 +7,9 @@ import com.crm.karma.models.UserMember;
 import com.crm.karma.repositories.UserRepository;
 import com.crm.karma.requests.CreateMemberRequest;
 import com.crm.karma.responses.StatusResponse;
-import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -20,6 +20,7 @@ import java.util.UUID;
  * Business logic for creating and managing {@link UserType#MEMBER} accounts linked to an owning user.
  */
 @Service
+@Transactional(readOnly = true)
 public class MemberService {
 
   private final UserService userService;
@@ -128,6 +129,7 @@ public class MemberService {
    * @param password New plain-text password to hash
    * @param ownerId  Authenticated owning user UUID
    */
+  @Transactional
   public void updatePassword(UUID memberId, String password, UUID ownerId) {
     getLinkedMember(memberId, ownerId);
     String hash = passwordService.hashPassword(password);
@@ -140,6 +142,7 @@ public class MemberService {
    * @param memberId Target member UUID
    * @param ownerId  Authenticated owning user UUID
    */
+  @Transactional
   public void delete(UUID memberId, UUID ownerId) {
     User member = getLinkedMember(memberId, ownerId);
     member.setDeletedAt(Instant.now());

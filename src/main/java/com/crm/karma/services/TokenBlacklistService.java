@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 
 @Service
+@Transactional(readOnly = true)
 public class TokenBlacklistService {
 
   private final RevokedTokenRepository revokedTokenRepository;

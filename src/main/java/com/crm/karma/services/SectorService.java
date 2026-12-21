@@ -5,6 +5,7 @@ import com.crm.karma.repositories.SectorRepository;
 import com.crm.karma.requests.UpsertSectorRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * Business logic for sector management scoped strictly to the owning user.
  */
 @Service
+@Transactional(readOnly = true)
 public class SectorService {
 
   private final SectorRepository sectorRepository;
@@ -79,6 +81,7 @@ public class SectorService {
    * @return Saved sector UUID
    * @throws ResponseStatusException 404 Not Found when updating a sector not owned by the user
    */
+  @Transactional
   public UUID save(UpsertSectorRequest incoming, UUID ownerId) {
     Sector sector;
 
@@ -107,6 +110,7 @@ public class SectorService {
    * @param sectorId Sector UUID
    * @param ownerId  Authenticated user's UUID
    */
+  @Transactional
   public void delete(UUID sectorId, UUID ownerId) {
     Sector sector = getById(sectorId, ownerId);
     sector.setDeletedAt(Instant.now());

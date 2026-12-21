@@ -13,12 +13,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class NotificationService {
 
   private final NotificationRepository notificationRepository;
@@ -39,12 +41,12 @@ public class NotificationService {
         PageRequest.of(0, 3)
       );
 
-    boolean hasUnreadInLatest = latest.stream().anyMatch(notification -> !notification.getRead());
+    boolean hasUnreadInLatest = latest.stream().anyMatch(notification -> !notification.isRead());
 
     boolean hasUnreadNotifications = hasUnreadInLatest
       || (
       latest.size() == 3
-        && notificationRepository.existsByUserIdAndDeletedAtIsNullAndReadIsFalse(userId)
+        && notificationRepository.existsByUserIdAndDeletedAtIsNullAndReadAtIsNull(userId)
     );
 
     List<NotificationResponse> responses = latest.stream()
@@ -88,6 +90,7 @@ public class NotificationService {
     };
   }
 
+  @Transactional
   public void add(
     String code,
     String type,
@@ -110,6 +113,7 @@ public class NotificationService {
     notificationSseHub.publishCreated(user.getId());
   }
 
+  @Transactional
   public void saveAll(List<Notification> notifications) {
     notificationRepository.saveAll(notifications);
 
@@ -126,32 +130,26 @@ public class NotificationService {
    * @param userId         Authenticated recipient UUID
    * @throws ResourceNotFoundException 404 Not Found when not found or owned by another user
    */
+  @Transactional
   public void markNotificationAsRead(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
       .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)
       .orElseThrow(() -> new ResourceNotFoundException("Notification not found!"));
 
-    notification.setRead(true);
-    notificationRepository.save(notification);
+    if (!notification.isRead()) {
+      notification.setReadAt(Instant.now());
+      notificationRepository.save(notification);
+    }
   }
 
   /**
-   * Mark all unread notifications owned by {@code userId} as read.
+   * Mark all unread notifications owned by {@code userId} as read in a single batch UPDATE.
    *
    * @param userId Authenticated recipient UUID
    */
+  @Transactional
   public void markAllNotificationAsRead(UUID userId) {
-    List<Notification> notifications = notificationRepository.findByUserIdAndDeletedAtIsNullAndReadIsFalse(userId);
-
-    if (notifications.isEmpty()) {
-      return;
-    }
-
-    for (Notification notification : notifications) {
-      notification.setRead(true);
-    }
-
-    notificationRepository.saveAll(notifications);
+    notificationRepository.markAllAsReadByUserId(userId, Instant.now());
   }
 
   /**
@@ -161,6 +159,7 @@ public class NotificationService {
    * @param userId         Authenticated recipient UUID
    * @throws ResourceNotFoundException 404 Not Found when not found or owned by another user
    */
+  @Transactional
   public void delete(UUID notificationId, UUID userId) {
     Notification notification = notificationRepository
       .findByIdAndUserIdAndDeletedAtIsNull(notificationId, userId)

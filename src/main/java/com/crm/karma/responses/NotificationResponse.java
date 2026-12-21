@@ -29,6 +29,9 @@ public record NotificationResponse(
   @Schema(description = "Whether the recipient has read the notification")
   Boolean read,
 
+  @Schema(description = "Moment when the recipient read the notification")
+  Instant readAt,
+
   @Schema(description = "Recipient user")
   UserResponse user,
 
@@ -62,7 +65,8 @@ public record NotificationResponse(
       notification.getType(),
       notification.getReferenceId(),
       notification.getReferenceLabel(),
-      notification.getRead(),
+      notification.isRead(),
+      notification.getReadAt(),
       UserResponse.from(notification.getUser()),
       UserResponse.from(notification.getActor()),
       notification.getActive(),

@@ -3,10 +3,12 @@ package com.crm.karma.services;
 import com.crm.karma.models.Credential;
 import com.crm.karma.repositories.CredentialRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class CredentialService {
 
   private final CredentialRepository credentialRepository;
@@ -19,11 +21,13 @@ public class CredentialService {
     return credentialRepository.getByUserId(userId).orElse(null);
   }
 
+  @Transactional
   public void add(String hash, UUID userId) {
     Credential credential = new Credential(hash, userId);
     credentialRepository.save(credential);
   }
 
+  @Transactional
   public void updatePassword(UUID userId, String hash) {
     Credential credential = getByUserId(userId);
 
@@ -36,6 +40,7 @@ public class CredentialService {
     credentialRepository.save(credential);
   }
 
+  @Transactional
   public void delete(UUID id) {
     credentialRepository.deleteById(id);
   }

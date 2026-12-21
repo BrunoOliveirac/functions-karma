@@ -22,11 +22,11 @@ import com.crm.karma.utils.HtmlSanitizer;
 import com.crm.karma.utils.NormalizerChatMedia;
 import com.crm.karma.ws.WebSocketSessionRegistry;
 import com.crm.karma.ws.WsEnvelope;
-import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class ChatService {
 
   private static final int MAX_PREVIEW_LENGTH = 140;

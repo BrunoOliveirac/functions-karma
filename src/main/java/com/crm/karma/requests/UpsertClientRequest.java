@@ -29,8 +29,8 @@ public class UpsertClientRequest {
   @Size(max = 500, message = "Notes should have a maximum of 500 characters")
   private String notes;
 
-  @Schema(description = "Client's budget")
-  private Integer budget;
+  @Schema(description = "Client's budget in cents")
+  private Long budget;
 
   @Schema(description = "ID sector linked to Client")
   private UUID sectorId;

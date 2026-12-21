@@ -6,9 +6,9 @@ import com.crm.karma.repositories.ProjectMemberRepository;
 import com.crm.karma.repositories.ProjectRepository;
 import com.crm.karma.repositories.UserMemberRepository;
 import com.crm.karma.repositories.UserRepository;
-import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
@@ -17,6 +17,7 @@ import java.util.*;
  * Manages project assignments between an owning {@link User} and their linked {@link UserType#MEMBER} users.
  */
 @Service
+@Transactional(readOnly = true)
 public class ProjectMemberService {
 
   private final UserRepository userRepository;

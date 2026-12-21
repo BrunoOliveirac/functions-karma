@@ -17,12 +17,12 @@ import com.crm.karma.responses.TicketCounts;
 import com.crm.karma.responses.TicketListResponse;
 import com.crm.karma.responses.TicketResponse;
 import com.crm.karma.responses.TicketStreamEvent;
-import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.*;
@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class TicketService {
 
   private static final Set<Integer> PAGE_SIZES = Set.of(3, 4, 5);
@@ -208,6 +209,7 @@ public class TicketService {
    * @param addTicketRequest Ticket title and description
    * @param owner            Authenticated user creating the ticket
    */
+  @Transactional
   public void add(AddTicketRequest addTicketRequest, User owner) {
     Ticket ticket = Ticket.builder()
       .title(addTicketRequest.title())

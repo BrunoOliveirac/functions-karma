@@ -7,6 +7,7 @@ import com.crm.karma.models.Project;
 import com.crm.karma.repositories.ProjectRepository;
 import com.crm.karma.requests.UpsertProjectRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.UUID;
  * Business logic for project management scoped strictly to the owning user.
  */
 @Service
+@Transactional(readOnly = true)
 public class ProjectService {
 
   private final ClientService clientService;
@@ -83,6 +85,7 @@ public class ProjectService {
    * @throws BusinessRuleException     400 Bad Request if clientId is missing
    * @throws ResourceNotFoundException 404 Not Found if project is not owned
    */
+  @Transactional
   public UUID save(UpsertProjectRequest upsertProject, UUID ownerId) {
     if (upsertProject.getClientId() == null) {
       throw new BusinessRuleException("Client ID is required!");
@@ -108,6 +111,7 @@ public class ProjectService {
    * @param projectId Project UUID
    * @param ownerId   Authenticated user's UUID
    */
+  @Transactional
   public void toggleActive(UUID projectId, UUID ownerId) {
     Project project = getById(projectId, ownerId);
     project.toggleStatus();
@@ -120,6 +124,7 @@ public class ProjectService {
    * @param projectId Project UUID
    * @param ownerId   Authenticated user's UUID
    */
+  @Transactional
   public void delete(UUID projectId, UUID ownerId) {
     Project project = getById(projectId, ownerId);
     project.setDeletedAt(Instant.now());

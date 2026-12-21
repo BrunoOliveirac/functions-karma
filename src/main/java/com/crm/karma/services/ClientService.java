@@ -8,6 +8,7 @@ import com.crm.karma.utils.NormalizerImage;
 import com.crm.karma.validations.Base64JpegValidator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -18,6 +19,7 @@ import java.util.UUID;
  * Business logic for client management scoped strictly to the owning user.
  */
 @Service
+@Transactional(readOnly = true)
 public class ClientService {
 
   private final SectorService sectorService;
@@ -77,6 +79,7 @@ public class ClientService {
    * @return Saved client UUID
    * @throws ResponseStatusException 404 Not Found when updating a client or referencing a sector not owned by the user
    */
+  @Transactional
   public UUID save(UpsertClientRequest upsertClient, UUID ownerId) {
     Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getAvatar());
     Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getCover());
@@ -116,6 +119,7 @@ public class ClientService {
    * @param favorite New favorite value
    * @param ownerId  Authenticated user's UUID
    */
+  @Transactional
   public void toggleFavorite(UUID clientId, Boolean favorite, UUID ownerId) {
     Client client = getById(clientId, ownerId);
     client.setFavorite(favorite);
@@ -128,6 +132,7 @@ public class ClientService {
    * @param clientId Client UUID
    * @param ownerId  Authenticated user's UUID
    */
+  @Transactional
   public void delete(UUID clientId, UUID ownerId) {
     Client client = getById(clientId, ownerId);
     client.setDeletedAt(Instant.now());

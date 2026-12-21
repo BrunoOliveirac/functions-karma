@@ -8,6 +8,7 @@ import com.crm.karma.requests.CheckSupportEmailRequest;
 import com.crm.karma.requests.UpsertSupportRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class SupportService {
 
   private final UserRepository userRepository;
@@ -52,6 +54,7 @@ public class SupportService {
       .orElse(true);
   }
 
+  @Transactional
   public UUID upsert(UpsertSupportRequest request) {
     if (request.getId() == null) return create(request);
 
@@ -96,18 +99,21 @@ public class SupportService {
     return userService.save(support).getId();
   }
 
+  @Transactional
   public void toggleStatus(UUID supportId) {
     User support = getById(supportId);
     support.toggleStatus();
     userService.save(support);
   }
 
+  @Transactional
   public void updatePassword(UUID supportId, String password) {
     getById(supportId);
     String hash = passwordService.hashPassword(password);
     credentialService.updatePassword(supportId, hash);
   }
 
+  @Transactional
   public void delete(UUID supportId) {
     User support = getById(supportId);
     support.setDeletedAt(Instant.now());

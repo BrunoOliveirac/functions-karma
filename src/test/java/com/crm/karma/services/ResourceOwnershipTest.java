@@ -14,7 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -127,13 +128,11 @@ class ResourceOwnershipTest {
   }
 
   @Test
-  void notificationMarkAllAsReadDoesNothingWhenNoUnreadNotificationsExist() {
+  void notificationMarkAllAsReadDelegatesToBulkUpdateQuery() {
     UUID userId = UUID.randomUUID();
 
-    when(notificationRepository.findByUserIdAndDeletedAtIsNullAndReadIsFalse(userId))
-      .thenReturn(List.of());
-
     assertDoesNotThrow(() -> notificationService.markAllNotificationAsRead(userId));
+    verify(notificationRepository).markAllAsReadByUserId(eq(userId), any(Instant.class));
     verify(notificationRepository, never()).saveAll(any());
   }
 
