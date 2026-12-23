@@ -108,7 +108,7 @@ public class MemberController {
   @PostMapping("/list-by-ids")
   public List<UserResponse> listLinkedMembersByIds(
     Authentication authentication,
-    @RequestBody GetByIdsRequest getByIdsRequest
+    @Valid @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
 
@@ -163,7 +163,7 @@ public class MemberController {
   public StatusResponse managementProjectMembers(
     Authentication authentication,
     @PathVariable UUID memberId,
-    @RequestBody ManagementProjectMembersRequest request
+    @Valid @RequestBody ManagementProjectMembersRequest request
   ) {
     User owner = authenticatedUserService.requireUser(authentication);
 
@@ -221,7 +221,7 @@ public class MemberController {
   @DeleteMapping("/unlink")
   public StatusResponse unlinkMember(
     Authentication authentication,
-    @RequestBody UnlinkMemberRequest request
+    @Valid @RequestBody UnlinkMemberRequest request
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
     userMemberService.unlink(request.getMemberId(), ownerId);
@@ -258,7 +258,7 @@ public class MemberController {
   public StatusResponse updatePassword(
     Authentication authentication,
     @PathVariable UUID memberId,
-    @RequestBody UpdateMemberPasswordRequest request
+    @Valid @RequestBody UpdateMemberPasswordRequest request
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
     memberService.updatePassword(memberId, request.getPassword(), ownerId);

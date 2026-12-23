@@ -75,7 +75,7 @@ public class ClientController {
   @PostMapping("/list-by-ids")
   public List<ClientResponse> listByIds(
     Authentication authentication,
-    @RequestBody GetByIdsRequest getByIdsRequest
+    @Valid @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
 

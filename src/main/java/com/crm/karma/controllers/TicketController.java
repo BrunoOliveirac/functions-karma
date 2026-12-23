@@ -15,6 +15,7 @@ import com.crm.karma.services.TicketService;
 import com.crm.karma.services.TicketSseHub;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -101,7 +102,7 @@ public class TicketController {
   @PreAuthorize("hasAnyRole('USER', 'MEMBER', 'ADMIN', 'SUPPORT')")
   public List<TicketResponse> listByIds(
     Authentication authentication,
-    @RequestBody GetByIdsRequest getByIdsRequest
+    @Valid @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     User actor = authenticatedUserService.requireUser(authentication);
     return ticketService.listByIds(actor, getByIdsRequest.getIds());
@@ -133,7 +134,7 @@ public class TicketController {
   @PreAuthorize("hasAnyRole('USER', 'MEMBER')")
   public StatusResponse create(
     Authentication authentication,
-    @RequestBody AddTicketRequest addTicketRequest
+    @Valid @RequestBody AddTicketRequest addTicketRequest
   ) {
     User owner = authenticatedUserService.requireUser(authentication);
     ticketService.add(addTicketRequest, owner);
@@ -152,7 +153,7 @@ public class TicketController {
   @PreAuthorize("hasAnyRole('SUPPORT')")
   public StatusResponse accept(
     Authentication authentication,
-    @RequestBody AcceptTicketRequest acceptTicketRequest
+    @Valid @RequestBody AcceptTicketRequest acceptTicketRequest
   ) {
     User support = authenticatedUserService.requireUser(authentication);
     ticketService.acceptTicket(acceptTicketRequest.ticketId(), support);

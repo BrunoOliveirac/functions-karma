@@ -15,6 +15,7 @@ public class UpdateProfileRequest {
   @Schema(description = "User's e-mail")
   private String email;
 
+  @JsonDeserialize(using = PassthroughStringDeserializer.class)
   @Schema(description = "Optional new password. Omit or leave blank to keep the current password.")
   private String password;
 

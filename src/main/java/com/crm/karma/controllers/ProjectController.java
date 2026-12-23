@@ -8,6 +8,7 @@ import com.crm.karma.services.AuthenticatedUserService;
 import com.crm.karma.services.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -89,7 +90,7 @@ public class ProjectController {
   @PostMapping("/list-by-ids")
   public List<ProjectResponse> listByIds(
     Authentication authentication,
-    @RequestBody GetByIdsRequest getByIdsRequest
+    @Valid @RequestBody GetByIdsRequest getByIdsRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
 
@@ -109,7 +110,7 @@ public class ProjectController {
   @PostMapping("/upsert")
   public UUID upsertProject(
     Authentication authentication,
-    @RequestBody UpsertProjectRequest project
+    @Valid @RequestBody UpsertProjectRequest project
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
     return projectService.save(project, ownerId);

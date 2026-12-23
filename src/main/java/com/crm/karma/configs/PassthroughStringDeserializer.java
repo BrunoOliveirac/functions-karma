@@ -5,7 +5,7 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 
-/** Deserializes strings without HTML sanitization (e.g. avatar data URLs). */
+/** Deserializes strings without HTML sanitization (e.g. passwords and avatar data URLs). */
 public class PassthroughStringDeserializer extends ValueDeserializer<String> {
 
   @Override

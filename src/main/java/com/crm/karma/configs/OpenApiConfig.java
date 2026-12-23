@@ -1,4 +1,4 @@
-package com.crm.karma.models;
+package com.crm.karma.configs;
 
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
@@ -21,3 +21,4 @@ import org.springframework.context.annotation.Configuration;
 )
 public class OpenApiConfig {
 }
+

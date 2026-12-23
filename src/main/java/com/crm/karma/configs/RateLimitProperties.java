@@ -8,30 +8,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Getter
+@Setter
 @ConfigurationProperties(prefix = "karma.rate-limit")
 public class RateLimitProperties {
+
+  private int loginPerMinute = 10;
+  private int registerPerHour = 5;
+  private int authenticatedPerMinute = 120;
+  private int anonymousPerMinute = 300;
 
   private List<String> trustedProxies = new ArrayList<>(List.of(
       "panel-karma",
       "127.0.0.1",
       "::1"
   ));
-
-  public int getLoginPerMinute() {
-    return 10;
-  }
-
-  public int getRegisterPerHour() {
-    return 5;
-  }
-
-  public int getAuthenticatedPerMinute() {
-    return 120;
-  }
-
-  public int getAnonymousPerMinute() {
-    return 300;
-  }
 
   public void setTrustedProxies(List<String> trustedProxies) {
     this.trustedProxies = trustedProxies == null

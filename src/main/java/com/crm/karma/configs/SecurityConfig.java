@@ -29,11 +29,17 @@ import java.util.List;
 public class SecurityConfig {
 
   private final List<String> allowedOrigins;
+  private final boolean apiDocsEnabled;
+  private final boolean swaggerUiEnabled;
 
   public SecurityConfig(
-      @Value("${app.websocket.allowed-origins:http://localhost:3000}") List<String> allowedOrigins
+      @Value("${app.websocket.allowed-origins:http://localhost:3000}") List<String> allowedOrigins,
+      @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled,
+      @Value("${springdoc.swagger-ui.enabled:true}") boolean swaggerUiEnabled
   ) {
     this.allowedOrigins = allowedOrigins;
+    this.apiDocsEnabled = apiDocsEnabled;
+    this.swaggerUiEnabled = swaggerUiEnabled;
   }
 
   @Bean
@@ -50,28 +56,35 @@ public class SecurityConfig {
         )
         .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterAfter(rateLimitFilter, JwtAuthFilter.class)
-        .authorizeHttpRequests(auth -> auth
-            // SSE/async timeout and error dispatches reuse the original URI
-            // (/notifications/stream) without a SecurityContext: the JWT filter
-            // skips async dispatches and this API is stateless. Denying them
-            // leaves the async connection open and starves the browser.
-            .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
-            .permitAll()
-            // /error must be public: ResponseStatusException (and other MVC errors)
-            // are forwarded here; if secured, every error becomes 403 Forbidden.
-            // /ws is authenticated in WebSocketAuthHandshakeInterceptor using a
-            // short-lived single-use ticket issued by POST /ws/ticket.
-            .requestMatchers(
-                "/error",
-                "/auth/**",
-                "/ws",
-                "/swagger-ui/**",
-                "/v3/api-docs/**"
-            )
-            .permitAll()
-            .anyRequest()
-            .authenticated()
-        );
+        .authorizeHttpRequests(auth -> {
+          // SSE/async timeout and error dispatches reuse the original URI
+          // (/notifications/stream) without a SecurityContext: the JWT filter
+          // skips async dispatches and this API is stateless. Denying them
+          // leaves the async connection open and starves the browser.
+          auth
+              .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+              .permitAll()
+              // /error must be public: ResponseStatusException (and other MVC errors)
+              // are forwarded here; if secured, every error becomes 403 Forbidden.
+              // /ws is authenticated in WebSocketAuthHandshakeInterceptor using a
+              // short-lived single-use ticket issued by POST /ws/ticket.
+              .requestMatchers(
+                  "/error",
+                  "/auth/**",
+                  "/ws"
+              )
+              .permitAll();
+
+          if (swaggerUiEnabled) {
+            auth.requestMatchers("/swagger-ui/**").permitAll();
+          }
+
+          if (apiDocsEnabled) {
+            auth.requestMatchers("/v3/api-docs/**").permitAll();
+          }
+
+          auth.anyRequest().authenticated();
+        });
 
     return http.build();
   }

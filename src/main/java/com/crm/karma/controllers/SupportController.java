@@ -88,7 +88,7 @@ public class SupportController {
   @PatchMapping("/update-password/{supportId}")
   public StatusResponse updatePassword(
     @PathVariable UUID supportId,
-    @RequestBody UpdateSupportPasswordRequest request
+    @Valid @RequestBody UpdateSupportPasswordRequest request
   ) {
     supportService.updatePassword(supportId, request.getPassword());
     return new StatusResponse("OK");
