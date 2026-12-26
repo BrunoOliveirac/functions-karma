@@ -2,6 +2,7 @@ package com.crm.karma.filters;
 
 import com.crm.karma.services.JwtService;
 import com.crm.karma.services.TokenBlacklistService;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +17,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+/**
+ * Authenticates requests carrying a Bearer access token by parsing JWT claims
+ * exactly once per request and verifying that the token is not blacklisted.
+ */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
 
@@ -33,41 +38,45 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @NonNull HttpServletResponse response,
     @NonNull FilterChain filterChain
   ) throws ServletException, IOException {
-
     String authHeader = request.getHeader("Authorization");
 
     if (authHeader != null && authHeader.startsWith("Bearer ")) {
-
-      String token = authHeader.substring(7);
-
-      try {
-        String email = jwtService.extractEmail(token);
-
-        if (
-          SecurityContextHolder.getContext().getAuthentication() == null
-            && !tokenBlacklistService.isRevoked(token)
-        ) {
-          var roles = jwtService.extractRoles(token);
-
-          var authorities = roles.stream()
-            .map(role -> new SimpleGrantedAuthority("ROLE_" + role.name()))
-            .toList();
-
-          UsernamePasswordAuthenticationToken auth =
-            new UsernamePasswordAuthenticationToken(
-              email,
-              null,
-              authorities
-            );
-
-          auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-          SecurityContextHolder.getContext().setAuthentication(auth);
-        }
-
-      } catch (Exception ignored) {
-      }
+      authenticate(request, authHeader.substring(7));
     }
 
     filterChain.doFilter(request, response);
+  }
+
+  private void authenticate(HttpServletRequest request, String token) {
+    try {
+      if (SecurityContextHolder.getContext().getAuthentication() != null) {
+        return;
+      }
+
+      Claims claims = jwtService.parseClaims(token);
+
+      if (tokenBlacklistService.isRevoked(token)) {
+        return;
+      }
+
+      String email = jwtService.extractEmail(claims);
+      var roles = jwtService.extractRoles(claims);
+
+      var authorities = roles.stream()
+        .map(role -> new SimpleGrantedAuthority("ROLE_" + role.name()))
+        .toList();
+
+      UsernamePasswordAuthenticationToken auth =
+        new UsernamePasswordAuthenticationToken(
+          email,
+          null,
+          authorities
+        );
+
+      auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+      SecurityContextHolder.getContext().setAuthentication(auth);
+    } catch (Exception ignored) {
+      // Invalid or expired JWT — leave SecurityContext unauthenticated.
+    }
   }
 }

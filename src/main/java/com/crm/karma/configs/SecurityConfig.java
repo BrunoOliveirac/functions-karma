@@ -90,6 +90,20 @@ public class SecurityConfig {
   }
 
   /**
+   * The filter lives in the security chain; disabling servlet auto-registration
+   * prevents it from running twice per request.
+   */
+  @Bean
+  public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(
+      JwtAuthFilter jwtAuthFilter
+  ) {
+    FilterRegistrationBean<JwtAuthFilter> registration =
+        new FilterRegistrationBean<>(jwtAuthFilter);
+    registration.setEnabled(false);
+    return registration;
+  }
+
+  /**
    * The filter also lives in the security chain, after the JWT filter.
    * Leaving the servlet registration on would consume two tokens per request.
    */

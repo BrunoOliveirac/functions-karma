@@ -12,6 +12,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 
+/**
+ * Tracks revoked access tokens by their SHA-256 hash until natural expiration.
+ */
 @Service
 @Transactional(readOnly = true)
 public class TokenBlacklistService {
@@ -27,9 +30,25 @@ public class TokenBlacklistService {
     this.jwtService = jwtService;
   }
 
+  /**
+   * Revokes an access token by parsing its expiration and storing its hash.
+   *
+   * @param token Compact JWS access token
+   */
   @Transactional
   public void revoke(String token) {
     Instant expiresAt = jwtService.extractExpiration(token).toInstant();
+    revoke(token, expiresAt);
+  }
+
+  /**
+   * Revokes an access token using a pre-parsed expiration timestamp.
+   *
+   * @param token     Compact JWS access token
+   * @param expiresAt Natural expiration instant of the token
+   */
+  @Transactional
+  public void revoke(String token, Instant expiresAt) {
     String tokenHash = hashToken(token);
 
     if (revokedTokenRepository.existsByTokenHash(tokenHash)) {
@@ -44,11 +63,17 @@ public class TokenBlacklistService {
     );
   }
 
+  /**
+   * Checks whether an access token has been explicitly revoked.
+   *
+   * @param token Compact JWS access token
+   * @return {@code true} if revoked
+   */
   public boolean isRevoked(String token) {
     return revokedTokenRepository.existsByTokenHash(hashToken(token));
   }
 
-  /** Cron job to clean old revoked tokens, executed at every day at 00:05 */
+  /** Cron job to clean old revoked tokens, executed every day at 00:05. */
   @Scheduled(cron = "0 5 0 * * *")
   @Transactional
   public void cleanupExpiredTokens() {

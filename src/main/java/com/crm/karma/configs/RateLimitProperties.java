@@ -14,6 +14,7 @@ public class RateLimitProperties {
 
   private int loginPerMinute = 10;
   private int registerPerHour = 5;
+  private int refreshPerMinute = 30;
   private int authenticatedPerMinute = 120;
   private int anonymousPerMinute = 300;
 

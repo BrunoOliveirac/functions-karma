@@ -18,9 +18,9 @@ public record ProfileResponse(
   @Schema(description = "User's type")
   UserType type,
   @Schema(
-    description = "Fresh JWT when e-mail or password changed; null otherwise. "
-      + "Clients must replace the previous session token with this value."
+    description = "Fresh access + refresh token pair when e-mail or password changed; null otherwise. "
+      + "The BFF must update the session cookies and strip this field before returning to the browser."
   )
-  String token
+  AuthTokensResponse tokens
 ) {
 }

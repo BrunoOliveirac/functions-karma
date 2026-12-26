@@ -4,10 +4,13 @@ import com.crm.karma.exceptions.ConflictException;
 import com.crm.karma.filters.RateLimitFilter;
 import com.crm.karma.models.User;
 import com.crm.karma.requests.LoginRequest;
+import com.crm.karma.requests.LogoutRequest;
+import com.crm.karma.requests.RefreshRequest;
 import com.crm.karma.requests.RegisterRequest;
+import com.crm.karma.responses.AuthTokensResponse;
 import com.crm.karma.services.CredentialService;
-import com.crm.karma.services.JwtService;
 import com.crm.karma.services.PasswordService;
+import com.crm.karma.services.RefreshTokenService;
 import com.crm.karma.services.TokenBlacklistService;
 import com.crm.karma.services.UserService;
 import org.junit.jupiter.api.Test;
@@ -22,13 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuthControllerLoginLockTest {
 
   @Mock
-  private JwtService jwtService;
+  private RefreshTokenService refreshTokenService;
 
   @Mock
   private UserService userService;
@@ -78,5 +82,23 @@ class AuthControllerLoginLockTest {
     assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     assertEquals("EMAIL_ALREADY_EXISTS", exception.getCode());
     assertEquals("E-mail already exists!", exception.getMessage());
+  }
+
+  @Test
+  void refreshDelegatesRotationToRefreshTokenService() {
+    AuthTokensResponse pair = new AuthTokensResponse("access", "refresh-2", 900L, 1209600L);
+    when(refreshTokenService.rotate("refresh-1")).thenReturn(pair);
+
+    AuthTokensResponse response = authController.refresh(new RefreshRequest("refresh-1"));
+
+    assertEquals(pair, response);
+  }
+
+  @Test
+  void logoutRevokesAccessAndRefreshTokens() {
+    authController.logout("Bearer access-jwt", new LogoutRequest("refresh-token"));
+
+    verify(tokenBlacklistService).revoke("access-jwt");
+    verify(refreshTokenService).revokeByRawToken("refresh-token");
   }
 }

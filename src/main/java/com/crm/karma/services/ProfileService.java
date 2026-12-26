@@ -3,6 +3,7 @@ package com.crm.karma.services;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.UserRepository;
 import com.crm.karma.requests.UpdateProfileRequest;
+import com.crm.karma.responses.AuthTokensResponse;
 import com.crm.karma.responses.ProfileResponse;
 import com.crm.karma.utils.NormalizerImage;
 import com.crm.karma.validations.Base64JpegValidator;
@@ -12,14 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-
 @Service
 @Transactional(readOnly = true)
 public class ProfileService {
 
   private final UserService userService;
-  private final JwtService jwtService;
+  private final RefreshTokenService refreshTokenService;
   private final UserRepository userRepository;
   private final PasswordService passwordService;
   private final CredentialService credentialService;
@@ -27,14 +26,14 @@ public class ProfileService {
 
   public ProfileService(
       UserService userService,
-      JwtService jwtService,
+      RefreshTokenService refreshTokenService,
       UserRepository userRepository,
       PasswordService passwordService,
       CredentialService credentialService,
       TokenBlacklistService tokenBlacklistService
   ) {
     this.userService = userService;
-    this.jwtService = jwtService;
+    this.refreshTokenService = refreshTokenService;
     this.userRepository = userRepository;
     this.passwordService = passwordService;
     this.credentialService = credentialService;
@@ -53,12 +52,13 @@ public class ProfileService {
 
   /**
    * Update the authenticated user's own profile. Avatar can only be changed here.
-   * When e-mail or password changes, the current JWT is revoked and a fresh one is returned.
+   * When e-mail or password changes, the current access token and all existing
+   * refresh token families for the user are revoked, and a fresh token pair is returned.
    *
    * @param email        Authenticated user e-mail extracted from the JWT
    * @param currentToken Current Bearer JWT to revoke when credentials change
    * @param request      Profile fields to update
-   * @return Updated profile details (includes token when credentials changed)
+   * @return Updated profile details (includes fresh tokens when credentials changed)
    */
   @Transactional
   public ProfileResponse updateProfile(
@@ -96,14 +96,15 @@ public class ProfileService {
     }
 
     User saved = userService.save(user);
-    String token = null;
+    AuthTokensResponse tokens = null;
 
     if (emailChanged || passwordChanged) {
       tokenBlacklistService.revoke(currentToken);
-      token = jwtService.generateToken(saved.getEmail(), List.of(saved.getType()));
+      refreshTokenService.revokeAllForUser(saved.getId());
+      tokens = refreshTokenService.issueTokenPair(saved);
     }
 
-    return toResponse(saved, token);
+    return toResponse(saved, tokens);
   }
 
   private User requireActiveUser(String email) {
@@ -116,11 +117,17 @@ public class ProfileService {
     return user;
   }
 
-
   private ProfileResponse toResponse(
       User user,
-      String token
+      AuthTokensResponse tokens
   ) {
-    return new ProfileResponse(user.getId(), user.getName(), user.getEmail(), user.getAvatar(), user.getType(), token);
+    return new ProfileResponse(
+      user.getId(),
+      user.getName(),
+      user.getEmail(),
+      user.getAvatar(),
+      user.getType(),
+      tokens
+    );
   }
 }

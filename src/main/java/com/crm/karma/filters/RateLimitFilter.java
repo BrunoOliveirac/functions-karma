@@ -64,6 +64,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
       return rateLimitService.tryConsume("register:" + ip, properties.getRegisterPerHour(), Duration.ofHours(1));
     }
 
+    if ("POST".equalsIgnoreCase(method) && "/auth/refresh".equals(path)) {
+      return rateLimitService.tryConsume("refresh:" + ip, properties.getRefreshPerMinute(), Duration.ofMinutes(1));
+    }
+
     String user = authenticatedUser();
     if (user != null) {
       return rateLimitService.tryConsume("user:" + user, properties.getAuthenticatedPerMinute(), Duration.ofMinutes(1));
