@@ -8,7 +8,7 @@ spring.datasource.password=your-password-here
 
 # JPA
 spring.jpa.show-sql=true
-spring.jpa.hibernate.ddl-auto=update
+spring.jpa.hibernate.ddl-auto=validate
 
 # FLYWAY — runs SQL migrations on startup
 spring.flyway.enabled=true

@@ -21,11 +21,13 @@ public interface UserMemberRepository extends JpaRepository<@NonNull UserMember,
     value = "SELECT DISTINCT member.* FROM user_members um " +
       "INNER JOIN users member ON member.id = um.member_id " +
       "WHERE um.user_id = :userId " +
+      "AND member.deleted_at IS NULL " +
       "AND slugify(member.name) LIKE slugify(CONCAT('%', :name, '%')) " +
       "ORDER BY member.name ASC",
     countQuery = "SELECT COUNT(DISTINCT um.member_id) FROM user_members um " +
       "INNER JOIN users member ON member.id = um.member_id " +
       "WHERE um.user_id = :userId " +
+      "AND member.deleted_at IS NULL " +
       "AND slugify(member.name) LIKE slugify(CONCAT('%', :name, '%'))",
     nativeQuery = true
   )
@@ -39,6 +41,7 @@ public interface UserMemberRepository extends JpaRepository<@NonNull UserMember,
     value = "SELECT DISTINCT member.* FROM user_members um " +
       "INNER JOIN users member ON member.id = um.member_id " +
       "WHERE um.user_id = :userId " +
+      "AND member.deleted_at IS NULL " +
       "ORDER BY member.name ASC",
     nativeQuery = true
   )
@@ -47,7 +50,9 @@ public interface UserMemberRepository extends JpaRepository<@NonNull UserMember,
   @Query(
     value = "SELECT DISTINCT member.* FROM user_members um " +
       "INNER JOIN users member ON member.id = um.member_id " +
-      "WHERE um.user_id = :userId AND member.id IN (:memberIds) " +
+      "WHERE um.user_id = :userId " +
+      "AND member.deleted_at IS NULL " +
+      "AND member.id IN (:memberIds) " +
       "ORDER BY member.name ASC",
     nativeQuery = true
   )
@@ -60,6 +65,7 @@ public interface UserMemberRepository extends JpaRepository<@NonNull UserMember,
     value = "SELECT DISTINCT usr.* FROM user_members um " +
       "INNER JOIN users usr ON usr.id = um.user_id " +
       "WHERE um.member_id = :memberId " +
+      "AND usr.deleted_at IS NULL " +
       "ORDER BY usr.name ASC",
     nativeQuery = true
   )

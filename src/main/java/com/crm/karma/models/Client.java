@@ -55,9 +55,9 @@ public class Client extends Model {
   @Column(nullable = false, name = "user_id")
   private UUID userId;
 
-  @Schema(description = "Client's budget")
+  @Schema(description = "Client's budget in cents")
   @Column(nullable = false)
-  private Integer budget;
+  private Long budget;
 
   @Schema(description = "Favorite customer indicator")
   @Column(nullable = false)

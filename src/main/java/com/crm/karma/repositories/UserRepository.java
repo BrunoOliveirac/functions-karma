@@ -20,4 +20,6 @@ public interface UserRepository extends JpaRepository<@NonNull User, @NonNull UU
   List<User> findAllByTypeAndDeletedAtIsNullOrderByNameAsc(UserType type);
 
   Optional<User> findByIdAndTypeAndDeletedAtIsNull(UUID id, UserType type);
+
+  Optional<User> findByEmailAndTypeAndDeletedAtIsNull(String email, UserType type);
 }

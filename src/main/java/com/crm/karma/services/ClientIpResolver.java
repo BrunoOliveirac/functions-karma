@@ -36,7 +36,7 @@ public class ClientIpResolver {
     String remote = request.getRemoteAddr();
 
     if (isTrustedProxy(remote)) {
-      String forwarded = firstForwardedIp(request.getHeader("X-Forwarded-For"));
+      String forwarded = resolveForwardedIp(request.getHeader("X-Forwarded-For"));
       if (forwarded != null) return forwarded;
     }
 
@@ -85,12 +85,20 @@ public class ClientIpResolver {
     return addresses;
   }
 
-  private static String firstForwardedIp(String header) {
+  /**
+   * Walks {@code X-Forwarded-For} from right to left, skipping trusted proxies,
+   * and returns the first non-trusted valid IP. Reading left to right would trust
+   * a client-spoofed entry prepended before the real peer IP.
+   */
+  private String resolveForwardedIp(String header) {
     if (header == null || header.isBlank()) return null;
 
-    for (String part : header.split(",")) {
-      String canonical = canonicalIp(part);
-      if (canonical != null) return canonical;
+    String[] parts = header.split(",");
+
+    for (int i = parts.length - 1; i >= 0; i--) {
+      String canonical = canonicalIp(parts[i]);
+      if (canonical == null) continue;
+      if (!isTrustedProxy(canonical)) return canonical;
     }
 
     return null;

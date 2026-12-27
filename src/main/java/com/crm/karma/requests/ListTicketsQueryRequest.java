@@ -4,7 +4,6 @@ import com.crm.karma.enums.TicketStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDate;
-import java.util.UUID;
 
 public record ListTicketsQueryRequest(
   @Schema(description = "1-based page number")
@@ -20,10 +19,6 @@ public record ListTicketsQueryRequest(
   @Schema(description = "Optional creation date end, inclusive (yyyy-MM-dd)")
   LocalDate endDate,
   @Schema(description = "IANA time zone used to resolve the calendar dates. Blank means UTC")
-  String timeZone,
-  @Schema(description = "Owner user id. Users and members pass their own id")
-  UUID userId,
-  @Schema(description = "Support id. Support passes their own id")
-  UUID supportId
+  String timeZone
 ) {
 }

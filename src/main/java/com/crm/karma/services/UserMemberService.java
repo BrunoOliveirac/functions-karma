@@ -7,13 +7,17 @@ import com.crm.karma.repositories.UserRepository;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class UserMemberService {
 
   private final UserRepository userRepository;
@@ -97,6 +101,7 @@ public class UserMemberService {
     return userMemberRepository.findByMemberIdAndUserId(memberId, userId);
   }
 
+  @Transactional
   public UserMember add(User member, User user) {
     UserMember userMember = UserMember.builder().member(member).user(user).build();
     return userMemberRepository.save(userMember);
@@ -108,18 +113,19 @@ public class UserMemberService {
    * @param memberId ID of the member
    * @param userId   User ID
    */
+  @Transactional
   public void unlink(UUID memberId, UUID userId) {
     UserMember userMember = userMemberRepository
       .findByMemberIdAndUserId(memberId, userId)
-      .orElseThrow(() -> new RuntimeException("UserMember not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "UserMember not found!"));
 
     User member = userRepository
       .findById(memberId)
-      .orElseThrow(() -> new RuntimeException("Member not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found!"));
 
     User user = userRepository
       .findById(userId)
-      .orElseThrow(() -> new RuntimeException("User not found!"));
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found!"));
 
     notificationService.add(
       "unlinked_by_user",

@@ -26,7 +26,7 @@ public class User extends Model {
   private String name;
 
   @Schema(description = "User's e-mail")
-  @Column(nullable = false, unique = true)
+  @Column(nullable = false)
   private String email;
 
   @Schema(description = "User's avatar as a data URL")

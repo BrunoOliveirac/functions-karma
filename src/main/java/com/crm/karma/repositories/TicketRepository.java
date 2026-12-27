@@ -121,6 +121,20 @@ public interface TicketRepository extends JpaRepository<@NonNull Ticket, @NonNul
   )
   TicketCounts countForSupport(@Param("supportId") UUID supportId);
 
+  @Query(
+    """
+      SELECT new com.crm.karma.responses.TicketCounts(
+        COALESCE(SUM(CASE WHEN t.status = com.crm.karma.enums.TicketStatus.OPEN THEN 1 ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN t.status = com.crm.karma.enums.TicketStatus.IN_PROGRESS THEN 1 ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN t.status = com.crm.karma.enums.TicketStatus.RESOLVED THEN 1 ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN t.status = com.crm.karma.enums.TicketStatus.CANCELLED THEN 1 ELSE 0 END), 0)
+      )
+      FROM Ticket t
+      WHERE t.active = TRUE
+      """
+  )
+  TicketCounts countAll();
+
   /**
    * Tickets the caller can see, without pagination.
    * A user id limits the result to that owner.

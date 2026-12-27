@@ -105,6 +105,17 @@ class RateLimitFilterTest {
   }
 
   @Test
+  void spoofedLeftmostForwardedIpIsIgnoredInFavorOfRightmostUntrustedIp() throws Exception {
+    assertEquals(200, postLogin("127.0.0.1", "10.0.0.1, 198.51.100.88").getStatus());
+    assertEquals(200, postLogin("127.0.0.1", "10.0.0.2, 198.51.100.88").getStatus());
+    assertEquals(429, postLogin("127.0.0.1", "10.0.0.3, 198.51.100.88").getStatus());
+
+    // Multi-hop trusted proxies on the right are skipped to find the real client IP
+    assertEquals(429, postLogin("::1", "10.0.0.4, 198.51.100.88, 127.0.0.1").getStatus());
+    assertEquals(200, postLogin("::1", "10.0.0.4, 198.51.100.89, 127.0.0.1").getStatus());
+  }
+
+  @Test
   void registerLimitIsSeparateFromLogin() throws Exception {
     assertEquals(200, postLogin("203.0.113.40", null).getStatus());
     assertEquals(200, postLogin("203.0.113.40", null).getStatus());

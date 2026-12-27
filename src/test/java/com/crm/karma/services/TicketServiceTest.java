@@ -2,21 +2,25 @@ package com.crm.karma.services;
 
 import com.crm.karma.enums.TicketStatus;
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.ConflictException;
+import com.crm.karma.exceptions.ForbiddenActionException;
 import com.crm.karma.models.Ticket;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.TicketRepository;
 import com.crm.karma.repositories.UserRepository;
-import com.crm.karma.requests.AcceptTicketRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -60,11 +64,13 @@ class TicketServiceTest {
     Ticket ticket = buildTicket(TicketStatus.OPEN, owner, null);
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
-    when(userRepository.findById(support.getId())).thenReturn(Optional.of(support));
     when(userRepository.findAllByTypeAndDeletedAtIsNullOrderByNameAsc(UserType.SUPPORT))
       .thenReturn(List.of(support));
 
-    ticketService.acceptTicket(new AcceptTicketRequest(ticket.getId(), support.getId()));
+    ticketService.acceptTicket(ticket.getId(), support);
+
+    assertEquals(TicketStatus.IN_PROGRESS, ticket.getStatus());
+    assertEquals(support, ticket.getSupport());
 
     verify(notificationService).add(
       "ticket_accepted",
@@ -74,6 +80,24 @@ class TicketServiceTest {
       ticket.getId(),
       ticket.getTitle()
     );
+  }
+
+  @Test
+  void acceptTicketRejectsNonOpenTicketWithConflict() {
+    User owner = buildUser(UserType.USER, "Alice");
+    User assignedSupport = buildUser(UserType.SUPPORT, "Bob Support");
+    User otherSupport = buildUser(UserType.SUPPORT, "Carol Support");
+    Ticket ticket = buildTicket(TicketStatus.IN_PROGRESS, owner, assignedSupport);
+
+    when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+
+    ConflictException exception = assertThrows(
+      ConflictException.class,
+      () -> ticketService.acceptTicket(ticket.getId(), otherSupport)
+    );
+
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+    verify(ticketRepository, never()).save(any());
   }
 
   @Test
@@ -171,15 +195,71 @@ class TicketServiceTest {
   }
 
   @Test
-  void repeatingSameStatusDoesNotCreateDuplicateNotification() {
+  void otherUserCannotFinalizeSomeoneElsesTicket() {
+    User owner = buildUser(UserType.USER, "Alice");
+    User attacker = buildUser(UserType.USER, "Eve");
+    User support = buildUser(UserType.SUPPORT, "Bob Support");
+    Ticket ticket = buildTicket(TicketStatus.IN_PROGRESS, owner, support);
+
+    when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+
+    ForbiddenActionException exception = assertThrows(
+      ForbiddenActionException.class,
+      () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.CANCELLED, attacker)
+    );
+
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+    verify(ticketRepository, never()).save(any());
+  }
+
+  @Test
+  void unassignedSupportCannotFinalizeTicket() {
+    User owner = buildUser(UserType.USER, "Alice");
+    User assignedSupport = buildUser(UserType.SUPPORT, "Bob Support");
+    User otherSupport = buildUser(UserType.SUPPORT, "Carol Support");
+    Ticket ticket = buildTicket(TicketStatus.IN_PROGRESS, owner, assignedSupport);
+
+    when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+
+    ForbiddenActionException exception = assertThrows(
+      ForbiddenActionException.class,
+      () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, otherSupport)
+    );
+
+    assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+    verify(ticketRepository, never()).save(any());
+  }
+
+  @Test
+  void cannotResolveOpenTicketDirectly() {
+    User owner = buildUser(UserType.USER, "Alice");
+    Ticket ticket = buildTicket(TicketStatus.OPEN, owner, null);
+
+    when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
+
+    ConflictException exception = assertThrows(
+      ConflictException.class,
+      () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, owner)
+    );
+
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+    verify(ticketRepository, never()).save(any());
+  }
+
+  @Test
+  void cannotTransitionAlreadyResolvedTicket() {
     User owner = buildUser(UserType.USER, "Alice");
     User support = buildUser(UserType.SUPPORT, "Bob Support");
     Ticket ticket = buildTicket(TicketStatus.RESOLVED, owner, support);
 
     when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-    ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, support);
+    ConflictException exception = assertThrows(
+      ConflictException.class,
+      () -> ticketService.finalizeTicket(ticket.getId(), TicketStatus.RESOLVED, support)
+    );
 
+    assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     verify(notificationService, never()).add(any(), any(), any(), any(), any(), any());
   }
 
@@ -203,4 +283,3 @@ class TicketServiceTest {
       .build();
   }
 }
-

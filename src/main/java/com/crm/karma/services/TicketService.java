@@ -3,23 +3,26 @@ package com.crm.karma.services;
 import com.crm.karma.enums.ChatCloseReason;
 import com.crm.karma.enums.TicketStatus;
 import com.crm.karma.enums.UserType;
+import com.crm.karma.exceptions.BusinessRuleException;
+import com.crm.karma.exceptions.ConflictException;
+import com.crm.karma.exceptions.ForbiddenActionException;
+import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Ticket;
 import com.crm.karma.models.User;
 import com.crm.karma.repositories.TicketRepository;
 import com.crm.karma.repositories.UserRepository;
-import com.crm.karma.requests.AcceptTicketRequest;
 import com.crm.karma.requests.AddTicketRequest;
 import com.crm.karma.requests.ListTicketsQueryRequest;
 import com.crm.karma.responses.TicketCounts;
 import com.crm.karma.responses.TicketListResponse;
 import com.crm.karma.responses.TicketResponse;
 import com.crm.karma.responses.TicketStreamEvent;
-import jakarta.transaction.Transactional;
 import lombok.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.*;
@@ -29,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 public class TicketService {
 
   private static final Set<Integer> PAGE_SIZES = Set.of(3, 4, 5);
@@ -60,7 +64,10 @@ public class TicketService {
    */
   private static Long codeQuery(String query) {
     String value = query.startsWith("#") ? query.substring(1).trim() : query;
-    if (!value.matches("\\d+")) return null;
+
+    if (!value.matches("\\d+")) {
+      return null;
+    }
 
     try {
       return Long.valueOf(value);
@@ -74,12 +81,14 @@ public class TicketService {
    * A missing zone stays on UTC so older clients keep the previous behavior.
    */
   private static ZoneId zone(String timeZone) {
-    if (timeZone == null || timeZone.isBlank()) return ZoneOffset.UTC;
+    if (timeZone == null || timeZone.isBlank()) {
+      return ZoneOffset.UTC;
+    }
 
     try {
       return ZoneId.of(timeZone.trim());
     } catch (DateTimeException exception) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid time zone");
+      throw new BusinessRuleException("Invalid time zone");
     }
   }
 
@@ -88,29 +97,27 @@ public class TicketService {
   }
 
   /**
-   * List tickets for a user, member, or support.
-   * Users and members see their own tickets. Support sees every open ticket,
-   * and their own in-progress, resolved, and cancelled tickets.
+   * List tickets scoped to the authenticated actor.
+   * Users and members see their own tickets. Support sees every open ticket
+   * and their own in-progress, resolved, and cancelled tickets. Admins see all tickets.
    *
    * @param request Page, page size, and optional search, status, and date filters
+   * @param actor   Authenticated user
    * @return The page plus totals used by the paginator
    */
-  public TicketListResponse listTickets(ListTicketsQueryRequest request) {
+  public TicketListResponse listTickets(ListTicketsQueryRequest request, User actor) {
     if (!PAGE_SIZES.contains(request.pageSize())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page size must be 3, 4 or 5");
-    }
-
-    if (request.userId() != null && request.supportId() != null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inform only userId or supportId");
+      throw new BusinessRuleException("Page size must be 3, 4 or 5");
     }
 
     int page = Math.max(request.page(), 1);
     String query = request.query() == null ? "" : request.query().trim();
     Long code = codeQuery(query);
-    Scope scope = scope(request.userId(), request.supportId(), request.status());
+    Scope scope = resolveListScope(actor, request.status());
     ZoneId zone = zone(request.timeZone());
     LocalDate from = request.startDate();
     LocalDate to = request.endDate();
+
     if (from != null && to != null && to.isBefore(from)) {
       LocalDate swap = from;
       from = to;
@@ -141,40 +148,29 @@ public class TicketService {
   }
 
   /**
-   * Card totals. Each status is counted on its own, and all is their sum.
-   * A user id counts that user's tickets in every status.
-   * A support id counts every open ticket, plus that support's other statuses.
+   * Card totals scoped to the authenticated actor.
    *
-   * @param userId    Owner id
-   * @param supportId Support id
+   * @param actor Authenticated user
    * @return Open, in progress, resolved, cancelled, and the sum of those four
    */
-  public TicketCounts countTickets(UUID userId, UUID supportId) {
-    if (userId != null && supportId != null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inform only userId or supportId");
-    }
-
-    if (userId == null && supportId == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User or support identifier is required");
-    }
-
-    TicketCounts counts = userId != null
-      ? ticketRepository.countForUser(userId)
-      : ticketRepository.countForSupport(supportId);
+  public TicketCounts countTickets(User actor) {
+    TicketCounts counts = switch (actor.getType()) {
+      case USER, MEMBER -> ticketRepository.countForUser(actor.getId());
+      case SUPPORT -> ticketRepository.countForSupport(actor.getId());
+      case ADMIN -> ticketRepository.countAll();
+    };
 
     return counts == null ? TicketCounts.empty() : counts;
   }
 
   /**
-   * Every ticket visible to the caller, for spreadsheet export.
-   * Users and members pass userId. Support passes supportId.
+   * Every ticket visible to the authenticated actor, for spreadsheet export.
    *
-   * @param userId    Owner id
-   * @param supportId Support id
+   * @param actor Authenticated user
    * @return Visible tickets, newest first
    */
-  public List<TicketResponse> listAll(UUID userId, UUID supportId) {
-    ScopeIds scope = requireScope(userId, supportId);
+  public List<TicketResponse> listAll(User actor) {
+    ScopeIds scope = resolveVisibilityScope(actor);
 
     return map(ticketRepository.findVisible(
       scope.userId() == null ? 0 : 1,
@@ -185,17 +181,18 @@ public class TicketService {
   }
 
   /**
-   * Visible tickets selected by id, for spreadsheet export.
+   * Visible tickets selected by ID for the authenticated actor, for spreadsheet export.
    *
-   * @param userId    Owner id
-   * @param supportId Support id
-   * @param ids       Selected ticket ids
+   * @param actor Authenticated user
+   * @param ids   Selected ticket IDs
    * @return Matching visible tickets, newest first
    */
-  public List<TicketResponse> listByIds(UUID userId, UUID supportId, List<UUID> ids) {
-    if (ids == null || ids.isEmpty()) return List.of();
+  public List<TicketResponse> listByIds(User actor, List<UUID> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return List.of();
+    }
 
-    ScopeIds scope = requireScope(userId, supportId);
+    ScopeIds scope = resolveVisibilityScope(actor);
 
     return map(ticketRepository.findVisibleByIds(
       ids,
@@ -206,16 +203,19 @@ public class TicketService {
     ));
   }
 
-  public void add(AddTicketRequest addTicketRequest) {
-    User user = userRepository.findById(addTicketRequest.userId())
-      .orElseThrow(() -> new RuntimeException("User not found!"));
-
-    Ticket ticket = Ticket
-      .builder()
+  /**
+   * Create a new ticket owned by the authenticated user.
+   *
+   * @param addTicketRequest Ticket title and description
+   * @param owner            Authenticated user creating the ticket
+   */
+  @Transactional
+  public void add(AddTicketRequest addTicketRequest, User owner) {
+    Ticket ticket = Ticket.builder()
       .title(addTicketRequest.title())
       .description(addTicketRequest.description())
       .status(TicketStatus.OPEN)
-      .user(user)
+      .user(owner)
       .build();
 
     ticketRepository.save(ticket);
@@ -223,18 +223,27 @@ public class TicketService {
   }
 
   /**
-   * Support takes ownership of an open ticket.
-   * The ticket moves from OPEN to IN_PROGRESS.
+   * Support takes ownership of an {@link TicketStatus#OPEN} ticket.
+   * Transitions the ticket from {@code OPEN} to {@code IN_PROGRESS}.
    *
-   * @param acceptTicketRequest Ticket id and support id
+   * @param ticketId Ticket UUID
+   * @param support  Authenticated support user
+   * @throws ForbiddenActionException  403 if actor is not SUPPORT
+   * @throws ResourceNotFoundException 404 if ticket not found
+   * @throws ConflictException         409 if ticket is not OPEN
    */
   @Transactional
-  public void acceptTicket(AcceptTicketRequest acceptTicketRequest) {
-    Ticket ticket = ticketRepository.findById(acceptTicketRequest.ticketId())
-      .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+  public void acceptTicket(UUID ticketId, User support) {
+    if (support == null || support.getType() != UserType.SUPPORT) {
+      throw new ForbiddenActionException("Only support users can accept tickets");
+    }
 
-    User support = userRepository.findById(acceptTicketRequest.supportId())
-      .orElseThrow(() -> new RuntimeException("Support not found!"));
+    Ticket ticket = ticketRepository.findById(ticketId)
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
+
+    if (ticket.getStatus() != TicketStatus.OPEN || ticket.getSupport() != null) {
+      throw new ConflictException("Only open tickets can be accepted");
+    }
 
     TicketStatus previousStatus = ticket.getStatus();
     ticket.setSupport(support);
@@ -247,23 +256,39 @@ public class TicketService {
     notifyTicketStatusChange(ticket, support, previousStatus);
   }
 
+  /**
+   * Resolve or cancel a ticket after validating actor ownership/assignment and state machine transitions.
+   *
+   * @param ticketId Ticket UUID
+   * @param status   Target terminal status ({@link TicketStatus#RESOLVED} or {@link TicketStatus#CANCELLED})
+   * @param actor    Authenticated user performing the transition
+   * @throws BusinessRuleException     400 for invalid target status
+   * @throws ForbiddenActionException  403 if actor is not permitted
+   * @throws ResourceNotFoundException 404 if ticket not found
+   * @throws ConflictException         409 if state transition is invalid
+   */
   @Transactional
-  public void finalizeTicket(
-    UUID ticketId,
-    TicketStatus status,
-    User actor
-  ) {
+  public void finalizeTicket(UUID ticketId, TicketStatus status, User actor) {
+    if (status != TicketStatus.RESOLVED && status != TicketStatus.CANCELLED) {
+      throw new BusinessRuleException("Invalid target ticket status");
+    }
+
     Ticket ticket = ticketRepository.findById(ticketId)
-      .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
+
+    assertCanFinalize(ticket, actor);
+    assertValidFinalizationTransition(ticket.getStatus(), status);
 
     TicketStatus previousStatus = ticket.getStatus();
     ticket.setFinishedAt(Instant.now());
     ticket.setStatus(status);
 
     ticketRepository.save(ticket);
+
     ChatCloseReason closeReason = status == TicketStatus.CANCELLED
       ? ChatCloseReason.MANUAL_CANCELLED
       : ChatCloseReason.MANUAL_RESOLVED;
+
     chatService.closeTicketChat(ticket, actor, closeReason);
     publish(ticket, previousStatus);
     notifyTicketStatusChange(ticket, actor, previousStatus);
@@ -272,7 +297,7 @@ public class TicketService {
   @Transactional
   public void finalizeTicketByInactivity(UUID ticketId) {
     Ticket ticket = ticketRepository.findById(ticketId)
-      .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+      .orElseThrow(() -> new ResourceNotFoundException("Ticket not found!"));
 
     if (ticket.getStatus() != TicketStatus.IN_PROGRESS) {
       return;
@@ -287,6 +312,36 @@ public class TicketService {
     publish(ticket, previousStatus);
   }
 
+  private void assertCanFinalize(Ticket ticket, User actor) {
+    if (actor == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized");
+    }
+
+    boolean isOwner = (actor.getType() == UserType.USER || actor.getType() == UserType.MEMBER)
+      && ticket.getUser() != null
+      && actor.getId().equals(ticket.getUser().getId());
+
+    boolean isAssignedSupport = actor.getType() == UserType.SUPPORT
+      && ticket.getSupport() != null
+      && actor.getId().equals(ticket.getSupport().getId());
+
+    if (!isOwner && !isAssignedSupport) {
+      throw new ForbiddenActionException("You are not allowed to modify this ticket");
+    }
+  }
+
+  private void assertValidFinalizationTransition(TicketStatus currentStatus, TicketStatus targetStatus) {
+    if (currentStatus == TicketStatus.IN_PROGRESS) return;
+
+    if (currentStatus == TicketStatus.OPEN && targetStatus == TicketStatus.CANCELLED) {
+      return;
+    }
+
+    throw new ConflictException(
+      "Cannot transition ticket from " + currentStatus + " to " + targetStatus
+    );
+  }
+
   /**
    * Notify the counterparty when a ticket status changes:
    * - Support changes status -> notify ticket creator.
@@ -299,6 +354,7 @@ public class TicketService {
 
     if (actor.getType() == UserType.SUPPORT) {
       User recipient = ticket.getUser();
+
       if (recipient == null || actor.getId().equals(recipient.getId())) {
         return;
       }
@@ -349,25 +405,22 @@ public class TicketService {
     }
   }
 
-  /**
-   * Users and members are scoped by user id.
-   * Support without a status, or with OPEN, sees the shared open queue.
-   * Any other support status is limited to tickets assigned to that support.
-   */
-  private Scope scope(UUID userId, UUID supportId, TicketStatus status) {
-    if (userId == null && supportId == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User or support identifier is required");
-    }
+  private Scope resolveListScope(User actor, TicketStatus status) {
+    return switch (actor.getType()) {
+      case USER, MEMBER -> new Scope(actor.getId(), null, status);
+      case SUPPORT -> (status == null || status == TicketStatus.OPEN)
+        ? new Scope(null, null, TicketStatus.OPEN)
+        : new Scope(null, actor.getId(), status);
+      case ADMIN -> new Scope(null, null, status);
+    };
+  }
 
-    if (userId != null) {
-      return new Scope(userId, null, status);
-    }
-
-    if (status == null || status == TicketStatus.OPEN) {
-      return new Scope(null, null, TicketStatus.OPEN);
-    }
-
-    return new Scope(null, supportId, status);
+  private ScopeIds resolveVisibilityScope(User actor) {
+    return switch (actor.getType()) {
+      case USER, MEMBER -> new ScopeIds(actor.getId(), null);
+      case SUPPORT -> new ScopeIds(null, actor.getId());
+      case ADMIN -> new ScopeIds(null, null);
+    };
   }
 
   private void publish(Ticket ticket, TicketStatus previousStatus) {
@@ -381,9 +434,13 @@ public class TicketService {
 
     if (broadcastSupports) {
       for (User support : userRepository.findAllByTypeAndDeletedAtIsNullOrderByNameAsc(UserType.SUPPORT)) {
-        if (support.getId().equals(ownerId)) continue;
+        if (support.getId().equals(ownerId)) {
+          continue;
+        }
+
         ticketSseHub.publish(support.getId(), event);
       }
+
       return;
     }
 
@@ -400,18 +457,6 @@ public class TicketService {
         Comparator.nullsLast(Comparator.reverseOrder())
       ))
       .toList();
-  }
-
-  private ScopeIds requireScope(UUID userId, UUID supportId) {
-    if (userId != null && supportId != null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inform only userId or supportId");
-    }
-
-    if (userId == null && supportId == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User or support identifier is required");
-    }
-
-    return new ScopeIds(userId, supportId);
   }
 
   private record Scope(UUID userId, UUID supportId, TicketStatus status) {
