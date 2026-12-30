@@ -5,7 +5,11 @@ import com.crm.karma.exceptions.ResourceNotFoundException;
 import com.crm.karma.models.Client;
 import com.crm.karma.models.Project;
 import com.crm.karma.repositories.ProjectRepository;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpsertProjectRequest;
+import lombok.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +30,29 @@ public class ProjectService {
   public ProjectService(ProjectRepository projectRepository, ClientService clientService) {
     this.projectRepository = projectRepository;
     this.clientService = clientService;
+  }
+
+  /**
+   * List paginated non-deleted projects owned by the given user.
+   *
+   * @param ownerId  Authenticated user's UUID
+   * @param query    Optional name search term
+   * @param clientId Optional client UUID filter
+   * @param pageable Pagination information
+   * @return Page of matching projects ordered by name
+   */
+  public Page<@NonNull Project> getAllPaginated(
+    UUID ownerId,
+    String query,
+    UUID clientId,
+    Pageable pageable
+  ) {
+    return projectRepository.searchByUserId(
+      ownerId,
+      PaginatedQueryRequest.normalizeQuery(query),
+      clientId,
+      pageable
+    );
   }
 
   /**

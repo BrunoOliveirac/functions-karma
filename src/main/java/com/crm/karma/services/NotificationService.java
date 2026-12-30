@@ -56,17 +56,42 @@ public class NotificationService {
     return new LatestNotificationsResponse(responses, hasUnreadNotifications);
   }
 
-  public NotificationListResponse list(UUID userId, int page, String query, String status) {
-    int safePage = Math.max(page, 1);
+  public NotificationListResponse list(
+    UUID userId,
+    String cursor,
+    int pageSize,
+    String query,
+    String status
+  ) {
+    int normalizedSize = Math.min(Math.max(pageSize <= 0 ? 10 : pageSize, 1), 100);
     String normalizedQuery = query == null ? "" : query.trim();
     String normalizedStatus = normalizeStatus(status);
+    PageRequest fetchLimit = PageRequest.of(0, normalizedSize + 1);
 
-    Page<@NonNull Notification> result = notificationRepository.searchByUserId(
-      userId,
-      normalizedQuery,
-      normalizedStatus,
-      PageRequest.of(safePage - 1, 10, Sort.by(Sort.Direction.DESC, "createdAt"))
-    );
+    List<Notification> fetched = com.crm.karma.utils.CursorCodec.decode(cursor)
+      .map(keyset -> notificationRepository.findOlderByUserId(
+        userId,
+        normalizedQuery,
+        normalizedStatus,
+        keyset.createdAt(),
+        keyset.id(),
+        fetchLimit
+      ))
+      .orElseGet(() -> notificationRepository.findLatestByUserId(
+        userId,
+        normalizedQuery,
+        normalizedStatus,
+        fetchLimit
+      ));
+
+    boolean hasMore = fetched.size() > normalizedSize;
+    List<Notification> slice = hasMore ? fetched.subList(0, normalizedSize) : fetched;
+
+    String nextCursor = null;
+    if (hasMore && !slice.isEmpty()) {
+      Notification oldest = slice.get(slice.size() - 1);
+      nextCursor = com.crm.karma.utils.CursorCodec.encode(oldest.getCreatedAt(), oldest.getId());
+    }
 
     NotificationCounts counts = notificationRepository.countByUserIdAndQuery(userId, normalizedQuery);
 
@@ -74,11 +99,11 @@ public class NotificationService {
       counts = new NotificationCounts(0, 0, 0);
     }
 
-    List<NotificationResponse> responses = result.getContent().stream()
+    List<NotificationResponse> responses = slice.stream()
       .map(NotificationResponse::from)
       .toList();
 
-    return new NotificationListResponse(responses, result.hasNext(), counts);
+    return new NotificationListResponse(responses, hasMore, nextCursor, counts);
   }
 
   private String normalizeStatus(String status) {

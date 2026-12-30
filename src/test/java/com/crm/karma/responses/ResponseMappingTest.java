@@ -192,13 +192,15 @@ class ResponseMappingTest {
     assertFalse(latestJson.contains("deletedAt"));
 
     when(
-      notificationRepository.searchByUserId(eq(userId), eq(""), eq("all"), any(Pageable.class))
-    ).thenReturn(new PageImpl<>(List.of(systemNotification)));
+      notificationRepository.findLatestByUserId(eq(userId), eq(""), eq("all"), any(Pageable.class))
+    ).thenReturn(List.of(systemNotification));
     when(notificationRepository.countByUserIdAndQuery(userId, ""))
       .thenReturn(new NotificationCounts(1, 1, 0));
 
-    NotificationListResponse list = notificationService.list(userId, 1, "", "all");
+    NotificationListResponse list = notificationService.list(userId, null, 10, "", "all");
     assertEquals(1, list.notifications().size());
+    assertFalse(list.hasMore());
+    assertNull(list.nextCursor());
     assertEquals("Ticket #42", list.notifications().getFirst().referenceLabel());
   }
 }

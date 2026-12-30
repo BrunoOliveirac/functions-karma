@@ -51,45 +51,59 @@ public interface NotificationRepository extends JpaRepository<@NonNull Notificat
 
   boolean existsByUserIdAndDeletedAtIsNullAndReadAtIsNull(UUID userId);
 
-  @Query(
-    value = """
-      SELECT n FROM Notification n
-      JOIN FETCH n.user u
-      LEFT JOIN FETCH n.actor a
-      WHERE u.id = :userId
-        AND n.deletedAt IS NULL
-        AND (
-          :status = 'all'
-          OR (:status = 'unread' AND n.readAt IS NULL)
-          OR (:status = 'read' AND n.readAt IS NOT NULL)
-        )
-        AND (
-          :query = ''
-          OR LOWER(n.referenceLabel) LIKE LOWER(CONCAT('%', :query, '%'))
-          OR LOWER(a.name) LIKE LOWER(CONCAT('%', :query, '%'))
-        )
-      """,
-    countQuery = """
-      SELECT COUNT(n) FROM Notification n
-      LEFT JOIN n.actor a
-      WHERE n.user.id = :userId
-        AND n.deletedAt IS NULL
-        AND (
-          :status = 'all'
-          OR (:status = 'unread' AND n.readAt IS NULL)
-          OR (:status = 'read' AND n.readAt IS NOT NULL)
-        )
-        AND (
-          :query = ''
-          OR LOWER(n.referenceLabel) LIKE LOWER(CONCAT('%', :query, '%'))
-          OR LOWER(a.name) LIKE LOWER(CONCAT('%', :query, '%'))
-        )
-      """
-  )
-  Page<@NonNull Notification> searchByUserId(
+  @Query("""
+    SELECT n FROM Notification n
+    JOIN FETCH n.user u
+    LEFT JOIN FETCH n.actor a
+    WHERE u.id = :userId
+      AND n.deletedAt IS NULL
+      AND (
+        :status = 'all'
+        OR (:status = 'unread' AND n.readAt IS NULL)
+        OR (:status = 'read' AND n.readAt IS NOT NULL)
+      )
+      AND (
+        :query = ''
+        OR LOWER(n.referenceLabel) LIKE LOWER(CONCAT('%', :query, '%'))
+        OR LOWER(a.name) LIKE LOWER(CONCAT('%', :query, '%'))
+      )
+    ORDER BY n.createdAt DESC, n.id DESC
+    """)
+  List<Notification> findLatestByUserId(
     @Param("userId") UUID userId,
     @Param("query") String query,
     @Param("status") String status,
+    Pageable pageable
+  );
+
+  @Query("""
+    SELECT n FROM Notification n
+    JOIN FETCH n.user u
+    LEFT JOIN FETCH n.actor a
+    WHERE u.id = :userId
+      AND n.deletedAt IS NULL
+      AND (
+        :status = 'all'
+        OR (:status = 'unread' AND n.readAt IS NULL)
+        OR (:status = 'read' AND n.readAt IS NOT NULL)
+      )
+      AND (
+        :query = ''
+        OR LOWER(n.referenceLabel) LIKE LOWER(CONCAT('%', :query, '%'))
+        OR LOWER(a.name) LIKE LOWER(CONCAT('%', :query, '%'))
+      )
+      AND (
+        n.createdAt < :beforeCreatedAt
+        OR (n.createdAt = :beforeCreatedAt AND n.id < :beforeId)
+      )
+    ORDER BY n.createdAt DESC, n.id DESC
+    """)
+  List<Notification> findOlderByUserId(
+    @Param("userId") UUID userId,
+    @Param("query") String query,
+    @Param("status") String status,
+    @Param("beforeCreatedAt") Instant beforeCreatedAt,
+    @Param("beforeId") UUID beforeId,
     Pageable pageable
   );
 
