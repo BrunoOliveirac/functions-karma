@@ -1,18 +1,20 @@
 package com.crm.karma.controllers;
 
 import com.crm.karma.requests.CheckSupportEmailRequest;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpdateSupportPasswordRequest;
 import com.crm.karma.requests.UpsertSupportRequest;
+import com.crm.karma.responses.PaginatedResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.responses.UserResponse;
 import com.crm.karma.services.SupportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -28,16 +30,38 @@ public class SupportController {
   }
 
   /**
-   * List all support users
+   * List paginated support users.
    *
-   * @return A support list or an empty list
+   * @param page     1-based page number
+   * @param pageSize Items per page
+   * @param query    Optional search term applied to name and e-mail
+   * @return A paginated support list
    */
-  @Operation(summary = "List all supports")
+  @Operation(summary = "List paginated supports")
   @GetMapping("/list")
-  public List<UserResponse> listSupports() {
-    return supportService.getAll().stream()
-      .map(UserResponse::from)
-      .toList();
+  public PaginatedResponse<UserResponse> listSupports(
+    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(defaultValue = "10") int pageSize,
+    @RequestParam(defaultValue = "") String query
+  ) {
+    Pageable pageable = PaginatedQueryRequest.toPageable(page, pageSize);
+
+    return PaginatedResponse.from(
+      supportService.getAllPaginated(query, pageable),
+      UserResponse::from
+    );
+  }
+
+  /**
+   * Get a specific support user by ID.
+   *
+   * @param supportId Support ID to retrieve
+   * @return The support user
+   */
+  @Operation(summary = "Get a specific support user")
+  @GetMapping("/{supportId}")
+  public UserResponse getSupport(@PathVariable UUID supportId) {
+    return UserResponse.from(supportService.getById(supportId));
   }
 
   /**

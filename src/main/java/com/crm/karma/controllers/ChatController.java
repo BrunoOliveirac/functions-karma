@@ -84,16 +84,16 @@ public class ChatController {
     return chatService.getChatByTicketId(currentUser, ticketId);
   }
 
-  @Operation(summary = "List paginated messages of a chat")
+  @Operation(summary = "List cursor-paginated messages of a chat")
   @GetMapping("/{chatId}/messages")
   public ChatMessagePageResponse listMessages(
     Authentication authentication,
     @PathVariable UUID chatId,
-    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(required = false) String cursor,
     @RequestParam(defaultValue = "30") int pageSize
   ) {
     User currentUser = requireAuthenticatedUser(authentication);
-    return chatService.listMessages(currentUser, chatId, page, pageSize);
+    return chatService.listMessages(currentUser, chatId, cursor, pageSize);
   }
 
   @Operation(summary = "Send a message (text, image, audio, or image + text) to a chat")

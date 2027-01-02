@@ -2,7 +2,11 @@ package com.crm.karma.services;
 
 import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.SectorRepository;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpsertSectorRequest;
+import lombok.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +27,26 @@ public class SectorService {
 
   public SectorService(SectorRepository sectorRepository) {
     this.sectorRepository = sectorRepository;
+  }
+
+  /**
+   * List paginated non-deleted sectors owned by the given user.
+   *
+   * @param ownerId  Authenticated user's UUID
+   * @param query    Optional name search term
+   * @param pageable Pagination information
+   * @return Page of matching sectors ordered by name
+   */
+  public Page<@NonNull Sector> getAllPaginated(
+    UUID ownerId,
+    String query,
+    Pageable pageable
+  ) {
+    return sectorRepository.searchByUserId(
+      ownerId,
+      PaginatedQueryRequest.normalizeQuery(query),
+      pageable
+    );
   }
 
   /**

@@ -8,8 +8,15 @@ public class Base64JpegValidator {
   private Base64JpegValidator() {
   }
 
-  public static void decodeAndValidateJpeg(String rawBase64) {
-    if (rawBase64 == null || rawBase64.isBlank()) {
+  public static void decodeAndValidateJpeg(
+      String rawBase64,
+      Boolean isRequired
+  ) {
+    if (!isRequired && (rawBase64 == null || rawBase64.isBlank())) {
+      return;
+    }
+
+    if (isRequired && (rawBase64 == null || rawBase64.isBlank())) {
       throw new IllegalArgumentException("Base64 image cannot be empty!");
     }
 

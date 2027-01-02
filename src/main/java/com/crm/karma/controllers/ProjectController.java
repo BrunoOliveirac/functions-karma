@@ -1,7 +1,9 @@
 package com.crm.karma.controllers;
 
 import com.crm.karma.requests.GetByIdsRequest;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpsertProjectRequest;
+import com.crm.karma.responses.PaginatedResponse;
 import com.crm.karma.responses.ProjectResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.services.AuthenticatedUserService;
@@ -9,6 +11,7 @@ import com.crm.karma.services.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -34,14 +37,42 @@ public class ProjectController {
   }
 
   /**
-   * List all projects of the authenticated user account.
+   * List paginated projects of the authenticated user account.
+   *
+   * @param authentication Spring Security authentication
+   * @param page           1-based page number
+   * @param pageSize       Items per page
+   * @param query          Optional name search term
+   * @param clientId       Optional client UUID filter
+   * @return A paginated project list
+   */
+  @Operation(summary = "List paginated projects of the authenticated account")
+  @GetMapping("/list")
+  public PaginatedResponse<ProjectResponse> listProjects(
+    Authentication authentication,
+    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(defaultValue = "10") int pageSize,
+    @RequestParam(defaultValue = "") String query,
+    @RequestParam(required = false) UUID clientId
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    Pageable pageable = PaginatedQueryRequest.toPageable(page, pageSize);
+
+    return PaginatedResponse.from(
+      projectService.getAllPaginated(ownerId, query, clientId, pageable),
+      ProjectResponse::from
+    );
+  }
+
+  /**
+   * List all projects of the authenticated user account without pagination.
    *
    * @param authentication Spring Security authentication
    * @return A project list or an empty list
    */
   @Operation(summary = "List all projects of the authenticated account")
-  @GetMapping("/list")
-  public List<ProjectResponse> listProjects(Authentication authentication) {
+  @GetMapping("/list-all")
+  public List<ProjectResponse> listAllProjects(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
 
     return projectService.getAll(ownerId).stream()

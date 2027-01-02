@@ -3,9 +3,13 @@ package com.crm.karma.services;
 import com.crm.karma.models.Client;
 import com.crm.karma.models.Sector;
 import com.crm.karma.repositories.ClientRepository;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpsertClientRequest;
 import com.crm.karma.utils.NormalizerImage;
 import com.crm.karma.validations.Base64JpegValidator;
+import lombok.NonNull;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,10 +31,30 @@ public class ClientService {
 
   public ClientService(
       SectorService sectorService,
-      ClientRepository clientRepository
-  ) {
+      ClientRepository clientRepository) {
     this.sectorService = sectorService;
     this.clientRepository = clientRepository;
+  }
+
+  /**
+   * List paginated non-deleted clients owned by the given user.
+   *
+   * @param ownerId  Authenticated user's UUID
+   * @param query    Optional search term applied to name, e-mail, and notes
+   * @param favorite Optional favorite filter
+   * @param pageable Pagination information
+   * @return Page of matching clients ordered by name
+   */
+  public Page<@NonNull Client> getAllPaginated(
+      UUID ownerId,
+      String query,
+      Boolean favorite,
+      Pageable pageable) {
+    return clientRepository.searchByUserId(
+        ownerId,
+        PaginatedQueryRequest.normalizeQuery(query),
+        favorite,
+        pageable);
   }
 
   /**
@@ -49,15 +73,17 @@ public class ClientService {
    * @param clientId Client UUID
    * @param ownerId  Authenticated user's UUID
    * @return The owned client
-   * @throws ResponseStatusException 404 Not Found when the client does not exist or belongs to another user
+   * @throws ResponseStatusException 404 Not Found when the client does not exist
+   *                                 or belongs to another user
    */
   public Client getById(UUID clientId, UUID ownerId) {
     return clientRepository.findByIdAndUserIdAndDeletedAtIsNull(clientId, ownerId)
-      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found!"));
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found!"));
   }
 
   /**
-   * Find non-deleted clients matching the provided IDs that belong to the given user.
+   * Find non-deleted clients matching the provided IDs that belong to the given
+   * user.
    *
    * @param clientIds Requested client UUIDs
    * @param ownerId   Authenticated user's UUID
@@ -77,16 +103,17 @@ public class ClientService {
    * @param upsertClient Client payload
    * @param ownerId      Authenticated user's UUID
    * @return Saved client UUID
-   * @throws ResponseStatusException 404 Not Found when updating a client or referencing a sector not owned by the user
+   * @throws ResponseStatusException 404 Not Found when updating a client or
+   *                                 referencing a sector not owned by the user
    */
   @Transactional
   public UUID save(UpsertClientRequest upsertClient, UUID ownerId) {
-    Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getAvatar());
-    Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getCover());
+    Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getAvatar(), false);
+    Base64JpegValidator.decodeAndValidateJpeg(upsertClient.getCover(), false);
 
     Client client = upsertClient.getId() != null
-      ? getById(upsertClient.getId(), ownerId)
-      : new Client();
+        ? getById(upsertClient.getId(), ownerId)
+        : new Client();
 
     client.setBudget(upsertClient.getBudget());
     client.setEmail(upsertClient.getEmail());
@@ -140,7 +167,8 @@ public class ClientService {
   }
 
   /**
-   * Check whether an e-mail address is available within the authenticated user's clients.
+   * Check whether an e-mail address is available within the authenticated user's
+   * clients.
    *
    * @param email   Client e-mail to check
    * @param ownerId Authenticated user's UUID

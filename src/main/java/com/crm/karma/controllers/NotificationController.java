@@ -50,24 +50,26 @@ public class NotificationController {
   }
 
   /**
-   * List notifications of the authenticated user with pagination, search and status.
+   * List notifications of the authenticated user with cursor pagination, search and status.
    *
    * @param authentication Spring Security authentication
-   * @param page           1-based page number
+   * @param cursor         Opaque cursor returned by the previous slice
+   * @param pageSize       Notifications per slice
    * @param query          Search term applied to referenceLabel and actor name
    * @param status         Tab filter: all, unread or read
-   * @return Paginated notifications plus tab counts
+   * @return Cursor-paginated notifications plus tab counts
    */
-  @Operation(summary = "List paginated notifications of the authenticated user")
+  @Operation(summary = "List cursor-paginated notifications of the authenticated user")
   @GetMapping("list")
   public NotificationListResponse listNotifications(
     Authentication authentication,
-    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(required = false) String cursor,
+    @RequestParam(defaultValue = "10") int pageSize,
     @RequestParam(defaultValue = "") String query,
     @RequestParam(defaultValue = "all") String status
   ) {
     UUID userId = authenticatedUserService.requireUserId(authentication);
-    return notificationService.list(userId, page, query, status);
+    return notificationService.list(userId, cursor, pageSize, query, status);
   }
 
   /**

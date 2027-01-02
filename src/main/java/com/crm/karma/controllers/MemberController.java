@@ -66,19 +66,15 @@ public class MemberController {
     PaginatedQueryRequest paginatedQueryRequest
   ) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
-    Pageable pageable = PageRequest.of(paginatedQueryRequest.page() - 1, 10);
+    Pageable pageable = paginatedQueryRequest.toPageable();
 
     Page<@NonNull User> paginatedMembers = userMemberService.getAllLinkedMembers(
-      paginatedQueryRequest.query(),
+      paginatedQueryRequest.normalizedQuery(),
       ownerId,
       pageable
     );
 
-    List<UserResponse> content = paginatedMembers.getContent().stream()
-      .map(UserResponse::from)
-      .toList();
-
-    return new PaginatedResponse<>(content, paginatedMembers.getTotalPages());
+    return PaginatedResponse.from(paginatedMembers, UserResponse::from);
   }
 
   /**

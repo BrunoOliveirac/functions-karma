@@ -441,30 +441,32 @@ public class ChatService {
     }
   }
 
-  public ChatMessagePageResponse listMessages(User currentUser, UUID chatId, int page, int pageSize) {
+  public ChatMessagePageResponse listMessages(User currentUser, UUID chatId, String cursor, int pageSize) {
     participantRepository.findByChatIdAndUserId(chatId, currentUser.getId())
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a participant of this chat"));
 
-    int normalizedPage = Math.max(page, 1);
     int normalizedSize = Math.min(Math.max(pageSize <= 0 ? DEFAULT_PAGE_SIZE : pageSize, 1), MAX_PAGE_SIZE);
+    PageRequest fetchLimit = PageRequest.of(0, normalizedSize + 1);
 
-    Page<ChatMessage> result = messageRepository.findByChatIdOrderByCreatedAtDesc(
-      chatId,
-      PageRequest.of(normalizedPage - 1, normalizedSize)
-    );
+    List<ChatMessage> fetched = com.crm.karma.utils.CursorCodec.decode(cursor)
+      .map(keyset -> messageRepository.findOlderByChatId(chatId, keyset.createdAt(), keyset.id(), fetchLimit))
+      .orElseGet(() -> messageRepository.findLatestByChatId(chatId, fetchLimit));
+
+    boolean hasMore = fetched.size() > normalizedSize;
+    List<ChatMessage> slice = hasMore ? fetched.subList(0, normalizedSize) : fetched;
+
+    String nextCursor = null;
+    if (hasMore && !slice.isEmpty()) {
+      ChatMessage oldest = slice.get(slice.size() - 1);
+      nextCursor = com.crm.karma.utils.CursorCodec.encode(oldest.getCreatedAt(), oldest.getId());
+    }
 
     List<ChatMessageResponse> items = new ArrayList<>(
-      result.getContent().stream().map(ChatMessageResponse::from).toList()
+      slice.stream().map(ChatMessageResponse::from).toList()
     );
     Collections.reverse(items);
 
-    return new ChatMessagePageResponse(
-      items,
-      result.hasNext(),
-      normalizedPage,
-      result.getTotalPages(),
-      result.getTotalElements()
-    );
+    return new ChatMessagePageResponse(items, hasMore, nextCursor);
   }
 
   public List<Chat> findInactiveOpenTicketChats(Instant cutoff) {

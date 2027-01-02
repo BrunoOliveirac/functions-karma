@@ -7,7 +7,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,7 +36,7 @@ public class TicketSseHub {
 
     try {
       emitter.send(SseEmitter.event().comment("connected"));
-    } catch (IOException e) {
+    } catch (Exception e) {
       completeAndRemove(userId, emitter);
     }
 
@@ -82,7 +81,7 @@ public class TicketSseHub {
             .id(event.ticket().id().toString())
             .data(event)
         );
-      } catch (IOException e) {
+      } catch (Exception e) {
         completeAndRemove(userId, emitter);
       }
     }
@@ -97,7 +96,7 @@ public class TicketSseHub {
       for (SseEmitter emitter : userEmitters) {
         try {
           emitter.send(SseEmitter.event().comment("keepalive"));
-        } catch (IOException e) {
+        } catch (Exception e) {
           completeAndRemove(userId, emitter);
         }
       }

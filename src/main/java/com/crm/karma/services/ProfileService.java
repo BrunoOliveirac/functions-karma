@@ -30,8 +30,7 @@ public class ProfileService {
       UserRepository userRepository,
       PasswordService passwordService,
       CredentialService credentialService,
-      TokenBlacklistService tokenBlacklistService
-  ) {
+      TokenBlacklistService tokenBlacklistService) {
     this.userService = userService;
     this.refreshTokenService = refreshTokenService;
     this.userRepository = userRepository;
@@ -53,20 +52,21 @@ public class ProfileService {
   /**
    * Update the authenticated user's own profile. Avatar can only be changed here.
    * When e-mail or password changes, the current access token and all existing
-   * refresh token families for the user are revoked, and a fresh token pair is returned.
+   * refresh token families for the user are revoked, and a fresh token pair is
+   * returned.
    *
    * @param email        Authenticated user e-mail extracted from the JWT
    * @param currentToken Current Bearer JWT to revoke when credentials change
    * @param request      Profile fields to update
-   * @return Updated profile details (includes fresh tokens when credentials changed)
+   * @return Updated profile details (includes fresh tokens when credentials
+   *         changed)
    */
   @Transactional
   public ProfileResponse updateProfile(
       String email,
       String currentToken,
-      UpdateProfileRequest request
-  ) {
-    Base64JpegValidator.decodeAndValidateJpeg(request.getAvatar());
+      UpdateProfileRequest request) {
+    Base64JpegValidator.decodeAndValidateJpeg(request.getAvatar(), false);
     User user = requireActiveUser(email);
 
     if (!StringUtils.hasText(request.getName())) {
@@ -119,15 +119,13 @@ public class ProfileService {
 
   private ProfileResponse toResponse(
       User user,
-      AuthTokensResponse tokens
-  ) {
+      AuthTokensResponse tokens) {
     return new ProfileResponse(
-      user.getId(),
-      user.getName(),
-      user.getEmail(),
-      user.getAvatar(),
-      user.getType(),
-      tokens
-    );
+        user.getId(),
+        user.getName(),
+        user.getEmail(),
+        user.getAvatar(),
+        user.getType(),
+        tokens);
   }
 }

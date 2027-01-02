@@ -1,7 +1,9 @@
 package com.crm.karma.controllers;
 
 import com.crm.karma.requests.GetByIdsRequest;
+import com.crm.karma.requests.PaginatedQueryRequest;
 import com.crm.karma.requests.UpsertSectorRequest;
+import com.crm.karma.responses.PaginatedResponse;
 import com.crm.karma.responses.SectorResponse;
 import com.crm.karma.responses.StatusResponse;
 import com.crm.karma.services.AuthenticatedUserService;
@@ -9,6 +11,7 @@ import com.crm.karma.services.SectorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -34,14 +37,40 @@ public class SectorController {
   }
 
   /**
-   * List all sectors of the authenticated user account.
+   * List paginated sectors of the authenticated user account.
+   *
+   * @param authentication Spring Security authentication
+   * @param page           1-based page number
+   * @param pageSize       Items per page
+   * @param query          Optional name search term
+   * @return A paginated sector list
+   */
+  @Operation(summary = "List paginated sectors of the authenticated account")
+  @GetMapping("/list")
+  public PaginatedResponse<SectorResponse> listSectors(
+    Authentication authentication,
+    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(defaultValue = "10") int pageSize,
+    @RequestParam(defaultValue = "") String query
+  ) {
+    UUID ownerId = authenticatedUserService.requireUserId(authentication);
+    Pageable pageable = PaginatedQueryRequest.toPageable(page, pageSize);
+
+    return PaginatedResponse.from(
+      sectorService.getAllPaginated(ownerId, query, pageable),
+      SectorResponse::from
+    );
+  }
+
+  /**
+   * List all sectors of the authenticated user account without pagination.
    *
    * @param authentication Spring Security authentication
    * @return A sector list or an empty list
    */
   @Operation(summary = "List all sectors of the authenticated account")
-  @GetMapping("/list")
-  public List<SectorResponse> listSectors(Authentication authentication) {
+  @GetMapping("/list-all")
+  public List<SectorResponse> listAllSectors(Authentication authentication) {
     UUID ownerId = authenticatedUserService.requireUserId(authentication);
 
     return sectorService.getAll(ownerId).stream()
